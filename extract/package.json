@@ -1,0 +1,7 @@
+{
+  "name": "stevedore",
+  "private": true,
+  "type": "module",
+  "description": "stevedore extract capability — zero-dep pptx-to-HTML converter (ESM)",
+  "license": "GPL-2.0-only"
+}

@@ -29,9 +29,19 @@
 - Excluded from this copy: `node_modules/`, `lib/` (the bundle — built by
   `scripts/setup-roundtrip.sh`), `test-fixtures/slides-ci-native.pptx`
   (regenerable generated artifact), lockfiles
-- Local deltas vs upstream v1.4.1: none at vendoring time — stevedore-owned
-  adaptations (the `.pp-slide` adapter, hidden-slide policy) land in later
-  phase-04 plans and are appended here as they land
+- Local deltas vs upstream v1.4.1 (all stevedore-owned, decisions 8 + 12):
+  - `src/native-pptx/dom-walker.ts` + `dom-walker-script.generated.ts`
+    (regenerated): a `.pp-slide` mode branch at the slide-discovery preamble
+    (auto-detected; Marp path untouched) — notes from `.pp-notes`, hidden
+    slides flagged `hidden: true`
+  - `src/native-pptx/index.ts`: `NativePptxOptions.hiddenSlides`
+    ('exclude' default | 'hidden' | 'visible'), `.pp-slide{transform:none}`
+    + hidden-reveal CSS injections, pp-slide raster-origin fallback
+    (document order, ADR-27 absolute coords), readiness-signature fallback,
+    policy applied at `createPptxRenderPlan`
+  - `src/native-pptx/types.ts`: `SlideData.hidden?: boolean`
+  - `src/native-pptx/slide-builder.ts`: hidden flag → `slide.hidden` (emits
+    `<p:sld show="0">`)
 - Synced: 2026-12-02 — curated subset copy, not a whole-tree mirror
   (`scripts/vendor-sync.sh` does not apply; re-vendor by re-running the plan
   04-03 copy block)

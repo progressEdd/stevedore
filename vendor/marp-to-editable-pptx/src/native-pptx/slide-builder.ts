@@ -410,6 +410,13 @@ export function executePptxRenderPlan(
   for (const slidePlan of renderPlan.slides) {
     const slideData = slidePlan.source
     const slide = pptx.addSlide()
+    // (04-04) stevedore adapter: .pp-slide[hidden] exported with policy
+    // 'hidden' — pptxgenjs emits <p:sld show="0">, exactly what stevedore's
+    // pptx-to-html reads back as a hidden slide. The installed pptxgenjs
+    // types declare Slide.hidden, so no cast is needed.
+    if (slideData.hidden) {
+      slide.hidden = true
+    }
     if (useSlideNumbers) {
       slide.slideNumber = {
         ...createSlideNumberProps(slideW, slideH),

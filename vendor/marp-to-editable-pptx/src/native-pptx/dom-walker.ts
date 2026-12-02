@@ -3472,6 +3472,50 @@ export function extractSlides(root: ParentNode = document): SlideData[] {
   }
 
   // -----------------------------------------------------------------
+  // stevedore .pp-slide deck support (phase 04, decision 8) — the adapter.
+  // stevedore's pptx-to-html output stacks <div class="pp-slide"
+  // data-slide-index="N"> elements in a .pp-viewport column. When present,
+  // slide discovery/notes take the .pp-slide path and everything below
+  // (the generic walking core) runs unchanged. Backgrounds: solid CSS
+  // background -> findBackgroundColor; gradient/picture render as an SVG
+  // child element -> walked as a regular image. Notes: the hidden .pp-notes
+  // aside's textContent (display:none, so the generic walk skips it — no
+  // duplication). Hidden slides: flagged `hidden: true`, NOT dropped here —
+  // the pipeline applies the exclude/hidden/visible policy at render-plan
+  // build so raster job indices stay document-aligned. The Node pipeline
+  // injects `.pp-slide{transform:none!important}` before extraction, so
+  // rects measure at natural size.
+  // -----------------------------------------------------------------
+  if (root.querySelector('.pp-slide')) {
+    const slideEls = Array.from(
+      root.querySelectorAll<HTMLElement>('.pp-slide'),
+    )
+    return slideEls.map((el) => {
+      sourceRefFor(el)
+      const hidden =
+        el.hasAttribute('hidden') ||
+        el.getAttribute('data-hidden') === 'true'
+      const rect = el.getBoundingClientRect()
+      return {
+        width: rect.width,
+        height: rect.height,
+        background: findBackgroundColor(el),
+        backgroundImages: [],
+        sourceHasPagination: false,
+        elements: attachPseudoElements(
+          [
+            ...extractPseudoElements(el, rect),
+            ...walkSectionNodes(el, rect),
+          ],
+          extractDescendantPseudoElements(el, rect),
+        ),
+        notes: el.querySelector('.pp-notes')?.textContent?.trim() ?? '',
+        ...(hidden ? { hidden: true } : {}),
+      }
+    })
+  }
+
+  // -----------------------------------------------------------------
   // Main logic — handle Marp Inline SVG mode with 3-layer sections
   //
   // When ![bg] is used, Marp generates 3 sections per slide:

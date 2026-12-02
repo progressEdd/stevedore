@@ -21,6 +21,9 @@ export interface SlideData {
   sourceHasPagination?: boolean
   elements: SlideElement[]
   notes: string
+  /** stevedore .pp-slide adapter (phase 04): a `.pp-slide[hidden]` slide,
+   *  flagged so the pipeline can exclude / emit-hidden / emit-visible it. */
+  hidden?: boolean
 }
 
 /** A single background image layer for a Marp slide. */

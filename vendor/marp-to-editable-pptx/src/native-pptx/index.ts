@@ -19,6 +19,13 @@ export interface NativePptxOptions {
   height?: number
   /** If set, dump extracted SlideData[] JSON to this path for diagnostics. */
   debugJsonPath?: string
+  /**
+   * How hidden .pp-slide slides are exported (stevedore adapter, phase 04,
+   * decision 12): 'exclude' (default) drops them, 'hidden' emits them
+   * flagged hidden in the PPTX, 'visible' emits them as normal slides.
+   * Marp decks have no hidden slides; the option is a no-op there.
+   */
+  hiddenSlides?: 'exclude' | 'hidden' | 'visible'
   signal?: AbortSignal
   onProgress?: (message: string) => void
   onTiming?: (stage: string, durationMs: number) => void
@@ -152,6 +159,22 @@ export async function generateNativePptx(
         '.bespoke-marp-osc,[data-bespoke-marp-osc],.bespoke-marp-note{display:none!important}',
     })
 
+    // (04-04) stevedore .pp-slide decks: neutralize the converter's
+    // viewport-fit scaler (transform: scale(var(--pp-k))) so slide rects
+    // measure at natural size — the same one-line fix our render exporter
+    // uses (render/export-slides.mjs). No-op on Marp decks.
+    await page.addStyleTag({
+      content: '.pp-slide{transform:none!important}',
+    })
+    // (04-04, decision 12) when the policy KEEPS hidden slides, they must
+    // be measurable — display:none yields zero rects. The walker reads the
+    // [hidden]/data-hidden flags itself and flags them in SlideData.
+    if (opts.hiddenSlides && opts.hiddenSlides !== 'exclude') {
+      await page.addStyleTag({
+        content: '.pp-slide[hidden]{display:block!important}',
+      })
+    }
+
     // Inject the DOM walker as a self-contained IIFE script, then call
     // extractSlides() in the browser context.
     //
@@ -279,7 +302,19 @@ export async function generateNativePptx(
 
     reportProgress('Building editable PowerPoint')
     // Build PPTX from extracted data
-    const renderPlan = createPptxRenderPlan(slides)
+    // (04-04, decision 12) hidden-slide policy: jobs and rasterization ran
+    // over the full document-ordered slide list (indices stay aligned with
+    // the .pp-slide document order); the policy applies HERE — 'exclude'
+    // filters flagged slides, 'hidden' passes the flag through (slide-
+    // builder emits show="0"), 'visible' strips it. The debug dump above
+    // stays the raw full extraction.
+    const planSlides =
+      opts.hiddenSlides === 'exclude'
+        ? slides.filter((slide) => !slide.hidden)
+        : opts.hiddenSlides === 'visible'
+          ? slides.map((slide) => ({ ...slide, hidden: undefined }))
+          : slides
+    const renderPlan = createPptxRenderPlan(planSlides)
     if (opts.debugJsonPath) {
       await writeFile(
         opts.debugJsonPath.replace(/\.json$/i, '.plan.json'),
@@ -339,7 +374,12 @@ async function waitForRenderReady(
       const sections = Array.from(
         document.querySelectorAll('svg[data-marpit-svg]'),
       )
-      const signature = sections
+      // (04-04) stevedore .pp-slide decks have no marpit SVG wrapper — the
+      // geometry signature falls back to the .pp-slide rects themselves
+      const signatureTargets = sections.length > 0
+        ? sections
+        : Array.from(document.querySelectorAll('.pp-slide'))
+      const signature = signatureTargets
         .map((svg) => {
           const rect = svg.getBoundingClientRect()
           return [
@@ -443,6 +483,16 @@ async function rasterizeSlideTargets(
             x: r.left + window.scrollX,
             y: r.top + window.scrollY,
           }
+        }
+        // (04-04) stevedore .pp-slide decks: no numeric ids, no bespoke
+        // routing — the Nth .pp-slide in document order IS slide n (the
+        // walker returns document order, jobs index that array); absolute
+        // page coordinates per ADR-27.
+        const ppSlides = document.querySelectorAll('.pp-slide')
+        const ppSlide = ppSlides[n - 1]
+        if (ppSlide) {
+          const r = ppSlide.getBoundingClientRect()
+          return { x: r.left + window.scrollX, y: r.top + window.scrollY }
         }
         // Fallback: most visible section (bespoke.js without numeric ids)
         const visibleSections = Array.from(

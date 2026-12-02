@@ -93,3 +93,49 @@ test('image-part guard: a blip resolving to a non-media part is refused loudly, 
   assert.ok(refused.length >= 1, 'the guard fires a loud diagnostic');
   assert.equal(diagnostics.hasErrors, true, 'refusal is an error-kind diagnostic');
 });
+
+// prompt-text placeholder shape on an under-layer
+const promptSp = (id, name, phXml, text) =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr txBox="1"/><p:nvPr>${phXml}</p:nvPr></p:nvSpPr>` +
+  `<p:spPr><a:xfrm><a:off x="838200" y="365125"/><a:ext cx="9144000" cy="1325563"/></a:xfrm>` +
+  `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+  `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+
+test('master/layout placeholder prompt text never renders; non-placeholder decorations do', () => {
+  const { html } = render({
+    masters: [{
+      shapes: promptSp(2, 'Title Placeholder 1', '<p:ph type="title"/>', 'Click to edit Master title style'),
+    }],
+    layouts: [{
+      shapes:
+        promptSp(3, 'Text Placeholder 1', '<p:ph type="body" idx="1"/>', 'Click to edit Master text styles') +
+        promptSp(4, 'Decoration', '', 'Logo decoration'),
+    }],
+    slides: [{ texts: [{ text: 'Real Title', title: true }] }],
+  });
+  assert.ok(!html.includes('Click to edit'), 'prompt text is never slide content');
+  assert.ok(html.includes('Real Title'), "the slide's own placeholder text renders");
+  assert.ok(html.includes('Logo decoration'), 'non-placeholder layout decorations still render');
+});
+
+test('footer dedup: the layout prompt copy is dropped, the slide copy stays', () => {
+  const { html } = render({
+    masters: [{}],
+    layouts: [{ shapes: promptSp(5, 'Footer Placeholder', '<p:ph type="ftr"/>', 'Click to edit Master footer') }],
+    slides: [{ texts: [{ text: 'Real Footer', ph: '<p:ph type="ftr"/>' }] }],
+  });
+  assert.ok(!html.includes('Click to edit Master footer'));
+  const hits = (html.match(/Real Footer/g) ?? []).length;
+  assert.equal(hits, 1, "exactly one footer copy (the slide layer's)");
+});
+
+test("slide-layer placeholders are never filtered (they ARE the slide's content)", () => {
+  const { html } = render({
+    masters: [{}],
+    layouts: [{ shapes: promptSp(2, 'Title Placeholder 1', '<p:ph type="title"/>', 'Click to edit Master title style') }],
+    slides: [{ texts: [{ text: 'Slide Own Title', title: true }, { text: 'Plain body' }] }],
+  });
+  assert.ok(html.includes('Slide Own Title'));
+  assert.ok(html.includes('Plain body'));
+  assert.ok(!html.includes('Click to edit'));
+});

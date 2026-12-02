@@ -353,14 +353,25 @@ export function buildSlide(sldRoot, ctx) {
   const elements = [];
   // master spTree, then layout spTree, then slide spTree — skipping per
   // showMasterSp: the slide's "0" hides both underlayers; the layout's "0"
-  // hides the master layer only.
+  // hides the master layer only. (04-01) Placeholder shapes on the
+  // under-layers are formatting templates, never rendered content:
+  // PowerPoint shows their prompt text ("Click to edit Master title
+  // style") only when editing the master/layout itself, never on a real
+  // slide (verified against the ground-truth PDF: zero occurrences across
+  // all pages, including pages whose layout does not match every master
+  // placeholder). Drop them at walk time — non-placeholder decorations
+  // (logos, background pictures) still render, and the slide's own
+  // placeholders are untouched. Each layer's rIds resolve against that
+  // layer's own part (relsPart).
+  const walkLayer = (root, layer, relsPart) =>
+    walkSpTree(root.path('p:cSld/p:spTree'), ctx, layer, relsPart).filter(el => el.ph == null);
   const slideHidesLayers = sldRoot.attr('showMasterSp') === '0';
   if (!slideHidesLayers) {
     const layoutHidesMaster = layoutRoot && layoutRoot.attr('showMasterSp') === '0';
-    if (masterRoot && !layoutHidesMaster) elements.push(...walkSpTree(masterRoot.path('p:cSld/p:spTree'), ctx, 'master', masterName));
-    if (layoutRoot) elements.push(...walkSpTree(layoutRoot.path('p:cSld/p:spTree'), ctx, 'layout', layoutName));
+    if (masterRoot && !layoutHidesMaster) elements.push(...walkLayer(masterRoot, 'master', masterName));
+    if (layoutRoot) elements.push(...walkLayer(layoutRoot, 'layout', layoutName));
   }
-  elements.push(...walkSpTree(sldRoot.path('p:cSld/p:spTree'), ctx, 'slide'));
+  elements.push(...walkSpTree(sldRoot.path('p:cSld/p:spTree'), ctx, 'slide', ctx.partName));
 
   // chain inputs for the 01-04 text engine: the resolved layout/master roots
   // (already parsed, cached in the package) + presentation p:defaultTextStyle

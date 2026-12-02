@@ -1,12 +1,12 @@
 ---
-next_action: /skill:implement
-progress: planned
+next_action: /skill:review
+progress: executed
 ---
 
 # State
 
 **Phase:** 04 conversion-fidelity
-**Status:** planned — 5 plans in 5 waves, awaiting execution
+**Status:** executed — 5 plans run sequentially (04-01…04-05), landed on master via PR #104; awaiting review
 
 <!--
 STATE.md is the router surface. The frontmatter (next_action, progress) is the

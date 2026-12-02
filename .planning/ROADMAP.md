@@ -82,11 +82,11 @@ Plans:
   3. The export path offers engine selection: dom-to-pptx (default, byte-stable, keeps font-embedding/animations/media) and the vendored marp engine emitting editable native elements — per-line text boxes, native shapes and images, never a flat-image deck
 
 Plans:
-- [ ] 04-01: Layer-faithful relationships in the extract walker — relsPart threading, image-part guard, placeholder suppression + synthetic fixture suite
-- [ ] 04-02: Notes toggle in single-file output + real-deck re-verification gate ($REFERENCE_DECK) + LAND.E witness byte-stability
-- [ ] 04-03: Vendor marp-to-editable-pptx v1.4.1 as engine B — progressEdd fork, curated subset, ADR-79 build wiring, CI-faithful contract gates
-- [ ] 04-04: Engine selection in export/ + the .pp-slide adapter + hidden-slide policy (prompt/flag, default exclude)
-- [ ] 04-05: Engine B proofs — native-elements auditor, roundtrip.sh --engine, canonical LAND.E loop, docs
+- [x] 04-01: Layer-faithful relationships in the extract walker — relsPart threading, image-part guard, placeholder suppression + synthetic fixture suite
+- [x] 04-02: Notes toggle in single-file output + real-deck re-verification gate ($REFERENCE_DECK) + LAND.E witness byte-stability
+- [x] 04-03: Vendor marp-to-editable-pptx v1.4.1 as engine B — progressEdd fork, curated subset, ADR-79 build wiring, CI-faithful contract gates
+- [x] 04-04: Engine selection in export/ + the .pp-slide adapter + hidden-slide policy (prompt/flag, default exclude)
+- [x] 04-05: Engine B proofs — native-elements auditor, roundtrip.sh --engine, canonical LAND.E loop, docs
 
 ## Progress
 

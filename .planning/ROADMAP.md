@@ -6,13 +6,14 @@
 
 ## Next up
 
-**none — roadmap complete**
+**Phase 04: conversion-fidelity** — deliver the 2 pending todos
 
 ## Phases
 
 - [x] **Phase 01: pptx-to-html** — an agent skill that converts `.pptx` decks to HTML — our own implementation (PPTX2HTML as reference), living on a clean `stevedore` branch, consumed via git subtree
 - [x] **Phase 02: roundtrip-fidelity** — fix the LAND.E round-trip (images, media slides, formatting drift) with per-slide PNG export built into the flow
 - [x] **Phase 03: master-capabilities** — deliver the 2 promoted todos: master capability folders, multi-format export
+- [ ] **Phase 04: conversion-fidelity** — deliver the 2 pending todos: vendor marp-to-editable-pptx as a switchable editable-elements export engine, fix the pptx-to-html conversion defects
 
 ## Phase details
 
@@ -69,6 +70,23 @@ Plans:
 - [x] 03-01: Restructure master into shippEdd-style capability folders — extract/render/export + top-level scripts machinery, clean break, ESM+gitignore landmines defused, witness byte-stability proof
 - [x] 03-02: Multi-format render — `--scale` (any resolution via deviceScaleFactor + natural-size viewport tracking) + `--pdf` (zero-dep IDAT-passthrough bundler, 540pt × aspect pages), defaults byte-stable
 - [x] 03-FX1: fix round-1 verification gaps — render/README byte-stability doctrine aligned to the exporter header; SCALE2 stochastic caveat recorded on 03-02-SUMMARY
+
+### Phase 04: conversion-fidelity
+
+- **Goal:** Deliver the 2 pending todos: vendor marp-to-editable-pptx's native pipeline as a second, switchable export engine emitting editable native elements (renderer profiles, measured line boxes, verification architecture; dom-to-pptx stays the byte-stable default), and fix the pptx-to-html conversion defects (slideLayout XML embedded as image, phantom master/layout placeholder prompt text, invisible speaker notes in single-file output).
+- **Depends on:** nothing
+- **Requirements:** from grilling (consolidates pending todos 06–07: adopt-marp-pptx-ideas, pptx-conversion-defects)
+- **Success criteria** (what must be TRUE):
+  1. The two extract defects are fixed: blip `r:embed` rIds resolve against the rels of the part the shape was walked from (no slideLayout-XML data-URI images), and master/layout placeholder prompt text is never rendered as slide content
+  2. Speaker notes are surfaced in single-file output (pane or toggle) rather than hidden-only
+  3. The export path offers engine selection: dom-to-pptx (default, byte-stable, keeps font-embedding/animations/media) and the vendored marp engine emitting editable native elements — per-line text boxes, native shapes and images, never a flat-image deck
+
+Plans:
+- [ ] 04-01: Layer-faithful relationships in the extract walker — relsPart threading, image-part guard, placeholder suppression + synthetic fixture suite
+- [ ] 04-02: Notes toggle in single-file output + real-deck re-verification gate ($REFERENCE_DECK) + LAND.E witness byte-stability
+- [ ] 04-03: Vendor marp-to-editable-pptx v1.4.1 as engine B — progressEdd fork, curated subset, ADR-79 build wiring, CI-faithful contract gates
+- [ ] 04-04: Engine selection in export/ + the .pp-slide adapter + hidden-slide policy (prompt/flag, default exclude)
+- [ ] 04-05: Engine B proofs — native-elements auditor, roundtrip.sh --engine, canonical LAND.E loop, docs
 
 ## Progress
 

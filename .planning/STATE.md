@@ -1,12 +1,12 @@
 ---
-next_action: /skill:define
-progress: shipped
+next_action: /skill:implement
+progress: planned
 ---
 
 # State
 
-**Phase:** 03 master-capabilities
-**Status:** shipped — PASSED (round 2, zero unaccepted gaps; round-1 gaps closed by 03-FX1); roadmap complete
+**Phase:** 04 conversion-fidelity
+**Status:** planned — 5 plans in 5 waves, awaiting execution
 
 <!--
 STATE.md is the router surface. The frontmatter (next_action, progress) is the

@@ -187,9 +187,14 @@ function listItemHtml(p, textBody, rctx, opts) {
   const { bullet, marL, indent } = p.pPr;
   const s = ['list-style-type:none', `padding-left:${Math.max(marL, 0)}px`, `text-indent:${indent}px`, ...paraStyles(p, textBody, rctx)];
   let marker;
-  if (bullet.type === 'pic' && bullet.picPart)
-    marker = `<img class="pp-bu-img" src="${rctx.url(bullet.picPart)}"${bullet.size ? ` style="width:${bullet.size}px"` : ''} alt="">`;
-  else marker = `<span aria-hidden="true">${escapeXml(bullet.char ?? '•')} </span>`;
+  if (bullet.type === 'pic' && bullet.picPart) {
+    // (04-01, decision 10) the part may be refused (non-media) — the
+    // diagnostic already fired in url(); fall back to the char bullet
+    const buUri = rctx.url(bullet.picPart);
+    marker = buUri
+      ? `<img class="pp-bu-img" src="${buUri}"${bullet.size ? ` style="width:${bullet.size}px"` : ''} alt="">`
+      : `<span aria-hidden="true">${escapeXml(bullet.char ?? '•')} </span>`;
+  } else marker = `<span aria-hidden="true">${escapeXml(bullet.char ?? '•')} </span>`;
   return `  <li style="${s.join(';')}">${marker}${runsHtml(p, textBody, rctx, opts)}</li>`;
 }
 

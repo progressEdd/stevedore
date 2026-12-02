@@ -76,3 +76,20 @@ test('slide-layer pictures still resolve against the slide rels (no regression)'
   });
   assert.ok(html.includes('data:image/png;base64,'));
 });
+
+test('image-part guard: a blip resolving to a non-media part is refused loudly, never embedded', () => {
+  const { html, diagnostics } = render({
+    masters: [{}],
+    layouts: [{}],
+    slides: [{
+      texts: [{ text: 'Guarded', title: true }],
+      rels: [{ id: 'rIdBad', target: '../slideLayouts/slideLayout1.xml' }],
+      pictures: [{ rel: 'rIdBad' }],
+    }],
+  });
+  assert.ok(!html.includes('slideLayout+xml;base64'), 'the XML part is never embedded');
+  assert.ok(html.includes('pp-img-missing'), 'a visible gap marker replaces the broken image');
+  const refused = diagnostics.items.filter(d => /refusing to embed non-media part/.test(d.msg));
+  assert.ok(refused.length >= 1, 'the guard fires a loud diagnostic');
+  assert.equal(diagnostics.hasErrors, true, 'refusal is an error-kind diagnostic');
+});

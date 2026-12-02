@@ -63,6 +63,12 @@ function frameParseCtx(el, rctx) {
   };
 }
 
+// (04-01, decision 10) a refused image/video part leaves a visible gap
+// marker — visible degradation beats invisible garbage, one element only
+function missingImageBox() {
+  return `<div class="pp-img-missing" style="width:100%;height:100%;border:2px dashed #b33;display:flex;align-items:center;justify-content:center;color:#b33;font:12px/1.2 system-ui,sans-serif">[image part unavailable — see diagnostics]</div>`;
+}
+
 function elementBox(el, rctx, slide, off = null) {
   const g = el.geom ?? { x: 0, y: 0, w: 0, h: 0, rot: 0 };
   let style = `left:${g.x - (off?.x ?? 0)}px;top:${g.y - (off?.y ?? 0)}px;width:${g.w}px;height:${g.h}px`;
@@ -77,15 +83,23 @@ function elementBox(el, rctx, slide, off = null) {
       inner = `<div class="pp-img-deferred" style="width:100%;height:100%;border:2px dashed #999;display:flex;align-items:center;justify-content:center;color:#666">[image: EMF/WMF/TIFF deferred]</div>`;
     } else if (el.image.videoPart) {
       // (02-05) video pic: playable <video> (data-URI source via rctx.url)
-      // instead of a bare <img>; the poster blip stays the first frame
+      // instead of a bare <img>; the poster blip stays the first frame.
+      // (04-01) url() may refuse a non-media part — the diagnostic already
+      // fired; keep the box truthful with a visible gap marker.
       const type = rctx.pkg.mimeOf(el.image.videoPart);           // 'video/mp4' via util/mime.js
-      const poster = el.image.partName ? ` poster="${rctx.url(el.image.partName)}"` : '';
-      inner = `<video class="pp-video" controls${poster} style="width:100%;height:100%;object-fit:contain">` +
-              `<source src="${rctx.url(el.image.videoPart)}" type="${type}"></video>`;
+      const srcUri = rctx.url(el.image.videoPart);
+      const posterUri = el.image.partName ? rctx.url(el.image.partName) : null;
+      inner = srcUri
+        ? `<video class="pp-video" controls${posterUri ? ` poster="${posterUri}"` : ''} style="width:100%;height:100%;object-fit:contain">` +
+          `<source src="${srcUri}" type="${type}"></video>`
+        : missingImageBox();
     } else {
+      const srcUri = rctx.url(el.image.partName);
       const s = el.image.srcRect;
       const cropped = s && (s.l || s.t || s.r || s.b);
-      inner = `<img class="pp-img" src="${rctx.url(el.image.partName)}" alt="" style="${cropped ? cropStyle(s) : 'width:100%;height:100%;object-fit:fill'}">`;
+      inner = srcUri
+        ? `<img class="pp-img" src="${srcUri}" alt="" style="${cropped ? cropStyle(s) : 'width:100%;height:100%;object-fit:fill'}">`
+        : missingImageBox();
     }
   } else if (el.kind === 'sp' || el.kind === 'cxnSp') {
     // 01-04: the full txBody model + semantic render replace the 01-02

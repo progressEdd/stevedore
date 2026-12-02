@@ -1,0 +1,32 @@
+{
+  "name": "marp-to-editable-pptx-vendored",
+  "version": "1.4.1",
+  "private": true,
+  "description": "stevedore engine B — vendored marp-to-editable-pptx native pipeline (editable HTML→PPTX); the VS Code extension shell and the Markdown→HTML stage are dropped, stevedore's input is already HTML",
+  "license": "MIT",
+  "scripts": {
+    "walker": "node src/native-pptx/scripts/generate-dom-walker-script.js",
+    "bundle": "node src/native-pptx/scripts/build-native-pptx-bundle.js",
+    "compile": "tsc --noEmit",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@marp-team/marp-cli": "^4.3.1",
+    "@puppeteer/browsers": "^2.13.0",
+    "pptxgenjs": "^4.0.1",
+    "puppeteer-core": "^24.40.0"
+  },
+  "devDependencies": {
+    "@babel/preset-env": "^7.29.0",
+    "@types/jest": "^30.0.0",
+    "esbuild": "^0.27.4",
+    "jest": "^30.3.0",
+    "jest-environment-jsdom": "^30.3.0",
+    "jsdom": "^26.0.0",
+    "mermaid": "^10.9.3",
+    "pixelmatch": "^7.1.0",
+    "pngjs": "^7.0.0",
+    "ts-jest": "^29.4.6",
+    "typescript": "^5.9.3"
+  }
+}

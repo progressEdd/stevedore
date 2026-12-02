@@ -8,6 +8,9 @@
 // Element contract (frozen): { layer, kind, id, name, ph, geom, text, image }
 //   layer 'master'|'layout'|'slide'; kind 'sp'|'pic'|'grpSp'|'graphicFrame'|'cxnSp';
 //   geom { x, y, w, h (px), rot (raw 60000ths deg) }; text concatenated a:t.
+//   (04-01) relsPart — the part whose rels resolve this element's
+//   r:embed/r:link/r:id rIds: the layer's own part for master/layout walks
+//   (ctx.partName for slides, the drawing part for SmartArt drawings).
 
 import { XNode } from '../util/xml.js';
 import { parseTiming } from './timing.js';
@@ -121,36 +124,36 @@ function finishImage(image, node, ctx) {
   return image;
 }
 
-function imageOf(node, ctx) {
+function imageOf(node, ctx, relsPart = ctx.partName) {
   const blip = node.path('p:blipFill/a:blip');
   const image = {};
   // (02-05) a:videoFile r:link — the pic is a video; blip stays as poster
   const videoFile = node.path('p:nvPicPr/p:nvPr/a:videoFile');
   if (videoFile) {
     const rid = videoFile.attr('r:link');
-    const rel = rid && ctx.pkg?.rels(ctx.partName)?.find(r => r.id === rid);
+    const rel = rid && ctx.pkg?.rels(relsPart)?.find(r => r.id === rid);
     if (rel && !rel.external)
-      image.videoPart = ctx.pkg.resolvePartName(ctx.partName, rel.target);
+      image.videoPart = ctx.pkg.resolvePartName(relsPart, rel.target);
     else if (rid)
       ctx.diag.add('missing', `video rel ${rid} not found`, ctx.slideIndex);
   }
   // prefer the SVG part over the raster fallback (a:extLst//asvg:svgBlip)
   const embeds = [blip && findSvgEmbed(blip), blip?.attr('r:embed')].filter(Boolean);
   for (const rid of embeds) {
-    const rel = ctx.pkg.rels(ctx.partName).find(r => r.id === rid);
+    const rel = ctx.pkg.rels(relsPart).find(r => r.id === rid);
     if (rel && !rel.external)
-      return finishImage({ ...image, partName: ctx.pkg.resolvePartName(ctx.partName, rel.target) }, node, ctx);
+      return finishImage({ ...image, partName: ctx.pkg.resolvePartName(relsPart, rel.target) }, node, ctx);
   }
   if (embeds.length) ctx.diag.add('missing', `image rel ${embeds[0]} not found`, ctx.slideIndex);
   return image.videoPart ? finishImage(image, node, ctx) : null; // poster-less video still renders
 }
 
-function shapeElement(node, layer, ctx, kind, tf) {
+function shapeElement(node, layer, ctx, kind, tf, relsPart = ctx.partName) {
   const nv = nvOf(node);
   const cnvPr = nv ? nv.find('p:cNvPr') : null;
   const phNode = nv ? nv.path('p:nvPr/p:ph') : null;
   let image = null;
-  if (kind === 'pic') image = imageOf(node, ctx);
+  if (kind === 'pic') image = imageOf(node, ctx, relsPart);
   if (kind === 'cxnSp') {
     // connectors default to line geometry when the producer omitted prstGeom
     const spPr = node.find('p:spPr');
@@ -170,6 +173,7 @@ function shapeElement(node, layer, ctx, kind, tf) {
     geom: geomOf(node, 'p:spPr/a:xfrm', ctx),
     text: textOfBody(node),
     image,
+    relsPart, // (04-01) the part whose rels own this element's rIds (the layer's own part for master/layout walks)
     node, // raw element kept for the 01-03 styling engine (fills/geometry/lines)
   };
   return withTf(el, tf);
@@ -186,7 +190,7 @@ function withTf(el, tf) {
   return el;
 }
 
-function frameElement(node, layer, ctx, tf) {
+function frameElement(node, layer, ctx, tf, relsPart = ctx.partName) {
   const nv = nvOf(node);
   const cnvPr = nv ? nv.find('p:cNvPr') : null;
   const graphicData = node.path('a:graphic/a:graphicData');
@@ -208,9 +212,9 @@ function frameElement(node, layer, ctx, tf) {
     // the chart (or chartEx) part behind this frame — resolved here where
     // ctx.partName is the slide; render loads + parses + renders it
     const rid = graphicData?.find(['c:chart', 'cx:chartEx'])?.attr('r:id');
-    const rel = rid ? ctx.pkg.rels(ctx.partName).find(r => r.id === rid) : null;
+    const rel = rid ? ctx.pkg.rels(relsPart).find(r => r.id === rid) : null;
     if (rel && !rel.external)
-      chartPartName = ctx.pkg.resolvePartName(ctx.partName, rel.target);
+      chartPartName = ctx.pkg.resolvePartName(relsPart, rel.target);
     else
       ctx.diag.add('missing', `chart rel ${rid ?? '?'} not found`, ctx.slideIndex);
   }
@@ -226,6 +230,7 @@ function frameElement(node, layer, ctx, tf) {
     image: null,
     node,
     chartPartName,
+    relsPart,
   };
   return withTf(el, tf);
 }
@@ -261,13 +266,13 @@ const composeTf = (outer, inner) => !outer ? inner : {
   rot: inner.rot,
 };
 
-function groupElements(node, layer, ctx, tf) {
+function groupElements(node, layer, ctx, tf, relsPart) {
   const t = groupTransform(node, ctx);
   const composed = composeTf(tf, t);
   const groupId = ++groupSeq;
   const out = [];
   for (const child of node.children) {
-    for (const el of buildElement(child, layer, ctx, composed)) {
+    for (const el of buildElement(child, layer, ctx, composed, relsPart)) {
       if (el.groupId == null) { el.groupId = groupId; el.groupRot = t.rot; } // innermost wins
       out.push(el);
     }
@@ -275,17 +280,17 @@ function groupElements(node, layer, ctx, tf) {
   return out;
 }
 
-function buildElement(node, layer, ctx, tf = null) {
+function buildElement(node, layer, ctx, tf = null, relsPart = ctx.partName) {
   if (node.name === 'mc:AlternateContent') {
     const chosen = chooseAlternate(node);
-    return chosen ? chosen.children.flatMap(c => buildElement(c, layer, ctx, tf)) : [];
+    return chosen ? chosen.children.flatMap(c => buildElement(c, layer, ctx, tf, relsPart)) : [];
   }
   switch (node.name) {
-    case 'p:sp': return [shapeElement(node, layer, ctx, 'sp', tf)];
-    case 'p:cxnSp': return [shapeElement(node, layer, ctx, 'cxnSp', tf)]; // line geometry, treated like sp
-    case 'p:pic': return [shapeElement(node, layer, ctx, 'pic', tf)];
-    case 'p:graphicFrame': return [frameElement(node, layer, ctx, tf)];
-    case 'p:grpSp': return groupElements(node, layer, ctx, tf);
+    case 'p:sp': return [shapeElement(node, layer, ctx, 'sp', tf, relsPart)];
+    case 'p:cxnSp': return [shapeElement(node, layer, ctx, 'cxnSp', tf, relsPart)]; // line geometry, treated like sp
+    case 'p:pic': return [shapeElement(node, layer, ctx, 'pic', tf, relsPart)];
+    case 'p:graphicFrame': return [frameElement(node, layer, ctx, tf, relsPart)];
+    case 'p:grpSp': return groupElements(node, layer, ctx, tf, relsPart);
     default: return []; // nvGrpSpPr / grpSpPr wrappers and unknown tags
   }
 }
@@ -294,10 +299,10 @@ function buildElement(node, layer, ctx, tf = null) {
 // with the SmartArt pre-rendered-drawing path). Iterates an spTree's child
 // elements through the per-element dispatch above; ctx.partName decides
 // whose rels resolve r:embed (a diagram drawing carries its own).
-export function walkSpTree(spTreeNode, ctx, layer) {
+export function walkSpTree(spTreeNode, ctx, layer, relsPart = ctx.partName) {
   if (!spTreeNode) return [];
   const out = [];
-  for (const node of spTreeNode.children) out.push(...buildElement(node, layer, ctx));
+  for (const node of spTreeNode.children) out.push(...buildElement(node, layer, ctx, null, relsPart));
   return out;
 }
 
@@ -352,8 +357,8 @@ export function buildSlide(sldRoot, ctx) {
   const slideHidesLayers = sldRoot.attr('showMasterSp') === '0';
   if (!slideHidesLayers) {
     const layoutHidesMaster = layoutRoot && layoutRoot.attr('showMasterSp') === '0';
-    if (masterRoot && !layoutHidesMaster) elements.push(...walkSpTree(masterRoot.path('p:cSld/p:spTree'), ctx, 'master'));
-    if (layoutRoot) elements.push(...walkSpTree(layoutRoot.path('p:cSld/p:spTree'), ctx, 'layout'));
+    if (masterRoot && !layoutHidesMaster) elements.push(...walkSpTree(masterRoot.path('p:cSld/p:spTree'), ctx, 'master', masterName));
+    if (layoutRoot) elements.push(...walkSpTree(layoutRoot.path('p:cSld/p:spTree'), ctx, 'layout', layoutName));
   }
   elements.push(...walkSpTree(sldRoot.path('p:cSld/p:spTree'), ctx, 'slide'));
 

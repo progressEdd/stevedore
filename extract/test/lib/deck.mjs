@@ -8,6 +8,7 @@
 //                rels?: [{ id, target, external?, type? }] }],
 //     masters: [{}],                       // N minimal masters + themes (txStyles? raw)
 //     layouts: [{ shapes?: rawSpXml }],    // slideLayouts (slide i uses layouts[spec.layout ?? 0])
+//     layouts/masters: rels?: [{ id, target, external?, type? }] — (04-01) appended to the layer part's own rels
 //     extraParts: [{ name, data }],        // replaces/appends parts (e.g. malformed XML)
 //     advertiseMissing: ['/ppt/…'],        // [Content_Types] Override naming a part NOT written
 //     defaultTextStyle?: rawA,             // p:defaultTextStyle content in presentation.xml
@@ -228,19 +229,27 @@ export function buildDeck({ slides = [], masters = [], layouts = [], extraParts 
   layouts.forEach((spec, i) => {
     const n = i + 1;
     files.set(`ppt/slideLayouts/slideLayout${n}.xml`, layoutXml(spec));
+    // (04-01) spec.rels appends to the layout's own rels (rId1 -> master) —
+    // layout-carried media (background pictures) hang off here
+    const layoutRelEntries = [
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster${spec.master ?? 1}.xml"/>`,
+      ...((spec.rels ?? []).map(r =>
+        `<Relationship Id="${r.id}" Type="${r.type ?? hyperlinkRel}" Target="${escapeXml(r.target)}"${r.external ? ' TargetMode="External"' : ''}/>`)),
+    ].join('');
     files.set(`ppt/slideLayouts/_rels/slideLayout${n}.xml.rels`, `${XML_DECL}
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster${spec.master ?? 1}.xml"/>
-</Relationships>`);
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${layoutRelEntries}</Relationships>`);
     overrides.push(`<Override PartName="/ppt/slideLayouts/slideLayout${n}.xml" ContentType="${CT_LAYOUT}"/>`);
   });
   masters.forEach((master, i) => {
     const n = i + 1;
     files.set(`ppt/slideMasters/slideMaster${n}.xml`, masterXml(master));
+    const masterRelEntries = [
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme${n}.xml"/>`,
+      ...((master.rels ?? []).map(r =>
+        `<Relationship Id="${r.id}" Type="${r.type ?? hyperlinkRel}" Target="${escapeXml(r.target)}"${r.external ? ' TargetMode="External"' : ''}/>`)),
+    ].join('');
     files.set(`ppt/slideMasters/_rels/slideMaster${n}.xml.rels`, `${XML_DECL}
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme${n}.xml"/>
-</Relationships>`);
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${masterRelEntries}</Relationships>`);
     files.set(`ppt/theme/theme${n}.xml`, themeXml(n));
     overrides.push(`<Override PartName="/ppt/slideMasters/slideMaster${n}.xml" ContentType="${CT_MASTER}"/>`);
     presRels.push(`<Relationship Id="rMaster${n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster${n}.xml"/>`);

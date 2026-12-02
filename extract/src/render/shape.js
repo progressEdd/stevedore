@@ -15,7 +15,9 @@ export function geometrySvg(element, rctx, idPrefix) {
   const spPr = node.path('p:spPr') ?? node.path('p:grpSpPr');
   const geom = element.geom ?? { w: 0, h: 0 };
   const { w, h } = geom;
-  const fctx = { theme: rctx.theme, diag: rctx.diag, pkg: rctx.pkg, partName: rctx.partName };
+  // (04-01) fills resolve r:embed against the element's OWNING part — a
+  // layout-walked decoration's blip fill hangs off the layout's rels
+  const fctx = { theme: rctx.theme, diag: rctx.diag, pkg: rctx.pkg, partName: element.relsPart ?? rctx.partName };
 
   const built = shapePath(spPr, { diag: rctx.diag }, { w, h });
   const fill = spPr ? resolveFill(spPr, fctx) : null;

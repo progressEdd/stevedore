@@ -3,6 +3,9 @@
 !02-worktrees/.gitkeep
 !02-worktrees/README.md
 
+# Local test fixtures — large local decks/PDFs, not for version control
+00-supporting-files/data/internal-tests/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]

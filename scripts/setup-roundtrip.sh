@@ -9,6 +9,12 @@
 #      deterministic-PNG verify pattern). Bundled browsers are NEVER
 #      downloaded (NixOS): nixpkgs chromium is passed at run time via
 #      executablePath (STEVEDORE_CHROMIUM_PATH, set by the nix-shell wrapper).
+#   3. vendor/marp-to-editable-pptx (engine B, phase 04): deps + walker IIFE
+#      regeneration + standalone bundle. Order is load-bearing (their ADR-79):
+#      the walker script MUST be regenerated before every bundle build or a
+#      stale dom-walker-script.generated.ts silently ships old extraction
+#      logic that still runs. If regeneration dirties the committed file
+#      (esbuild version drift), commit the refreshed file.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENDOR="$ROOT/vendor/dom-to-pptx"
@@ -26,4 +32,16 @@ cd "$PPT"
 # (02-03, decision 13). The vendored package.json itself stays untouched.
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 bun install
 [ -d node_modules/playwright ] || { echo "setup: playwright did not install under $PPT — vendor/PPTX2HTML devDependencies do not match phase-01 research (expected esbuild/playwright/pngjs); STOP and report instead of editing the vendored package.json" >&2; exit 1; }
+
+#   3. vendor/marp-to-editable-pptx (engine B, phase 04): deps + walker IIFE
+#      regeneration + standalone bundle. Order is load-bearing (their ADR-79):
+#      the walker script MUST be regenerated before every bundle build or a
+#      stale dom-walker-script.generated.ts silently ships old extraction
+#      logic that still runs. If regeneration dirties the committed file
+#      (esbuild version drift), commit the refreshed file.
+MARPB="$ROOT/vendor/marp-to-editable-pptx"
+cd "$MARPB"
+PUPPETEER_SKIP_DOWNLOAD=1 bun install
+node src/native-pptx/scripts/generate-dom-walker-script.js && node src/native-pptx/scripts/build-native-pptx-bundle.js
+[ -s "$MARPB/lib/native-pptx.cjs" ] || { echo "setup: engine B bundle build produced no lib/native-pptx.cjs — inspect $MARPB" >&2; exit 1; }
 echo "SETUP-OK"

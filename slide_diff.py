@@ -222,8 +222,8 @@ def main() -> int:
     ap.add_argument("--pdf-pattern", default="page-{n:02d}.png")
     ap.add_argument("--tolerance", type=int, default=16,
                     help="per-pixel channel tolerance (0-255); antialiasing edges absorb below this")
-    ap.add_argument("--threshold", type=float, default=8.0,
-                    help="score %% above which a page is flagged for review (set above the font-substitution floor)")
+    ap.add_argument("--threshold", type=float, default=9.0,
+                    help="score %% above which a page is flagged for review (set above the font-substitution floor; 9.0 calibrated on the phase-05 baseline: text-heavy near-clean pages floor at 8.62)")
     ap.add_argument("--no-mask", action="store_true", help="do not mask the notes-toggle corner")
     ap.add_argument("--fail-over", action="store_true", help="exit 2 when any page scores over the threshold")
     ap.add_argument("--self-test", action="store_true", help="codec self-test, no inputs needed")

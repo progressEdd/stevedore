@@ -6,14 +6,14 @@
 
 ## Next up
 
-**Phase 04: conversion-fidelity** — deliver the 2 pending todos
+**none — roadmap complete** (todo 08 `pptx-to-html-layout-fidelity` banked — `/skill:define` to mint the next phase)
 
 ## Phases
 
 - [x] **Phase 01: pptx-to-html** — an agent skill that converts `.pptx` decks to HTML — our own implementation (PPTX2HTML as reference), living on a clean `stevedore` branch, consumed via git subtree
 - [x] **Phase 02: roundtrip-fidelity** — fix the LAND.E round-trip (images, media slides, formatting drift) with per-slide PNG export built into the flow
 - [x] **Phase 03: master-capabilities** — deliver the 2 promoted todos: master capability folders, multi-format export
-- [ ] **Phase 04: conversion-fidelity** — deliver the 2 pending todos: vendor marp-to-editable-pptx as a switchable editable-elements export engine, fix the pptx-to-html conversion defects
+- [x] **Phase 04: conversion-fidelity** — deliver the 2 pending todos: vendor marp-to-editable-pptx as a switchable editable-elements export engine, fix the pptx-to-html conversion defects
 
 ## Phase details
 
@@ -95,6 +95,7 @@ Plans:
 | 01 `pptx-to-html` | 8/8 | Shipped | 2026-11-20 |
 | 02 `roundtrip-fidelity` | 6/6 | Shipped | 2026-11-24 |
 | 03 `master-capabilities` | 3/3 | Shipped | 2026-11-25 |
+| 04 `conversion-fidelity` | 5/5 | Shipped | 2026-12-02 |
 
 <!--
 Conventions:

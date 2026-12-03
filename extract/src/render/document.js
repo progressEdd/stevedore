@@ -61,6 +61,40 @@ export function documentShell(bodyHtml, presentation, opts = {}) {
     ? 'display: flex; justify-content: center; align-items: center; height: 100vh;'
     : 'display: flex; flex-direction: column; align-items: center; min-height: 100vh;';
   const title = escapeXml(documentTitle(presentation));
+  // (04-02, decision 5) speaker-notes toggle — emitted ONLY when the deck
+  // carries notes (the flag is passed by renderDocument, never by the split
+  // renderer: split mode keeps its ✎ index flag). The aside stays hidden
+  // by default (the `hidden` attribute's UA display:none); the author rule
+  // below overrides it only under body.pp-show-notes. The slide box grows
+  // to hold the revealed aside (overflow:visible; height:auto) — absolutely
+  // positioned .pp-el boxes are unaffected. The button lives OUTSIDE every
+  // .pp-slide, so deck-content comparisons never see it.
+  const notesToggle = !!opts.notesToggle;
+  const notesCss = notesToggle ? `.pp-notes-toggle { position: fixed; right: 16px; bottom: 16px; z-index: 10;
+  font: 14px/1.2 system-ui, sans-serif; padding: 8px 14px; border-radius: 8px;
+  border: 1px solid #666; background: #2b2b2b; color: #eee; cursor: pointer; }
+.pp-notes-toggle[aria-pressed="true"] { background: #2f6b3a; color: #eafbea; border-color: #2f6b3a; }
+body.pp-show-notes .pp-slide { overflow: visible; height: auto; }
+body.pp-show-notes .pp-notes { display: block; margin: 8px 0 0; padding: 12px 16px;
+  max-width: var(--pp-w); box-sizing: border-box; background: #121212; color: #c8c8c8;
+  border: 1px solid #3c3c3c; border-radius: 8px; font: 14px/1.5 system-ui, sans-serif;
+  white-space: pre-wrap; }
+` : '';
+  const notesButton = notesToggle
+    ? '<button class="pp-notes-toggle" type="button" aria-pressed="false" title="Show speaker notes">✎ Notes</button>\n'
+    : '';
+  const notesScript = notesToggle ? `<script>
+(function () {
+  var btn = document.querySelector('.pp-notes-toggle');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    var on = document.body.classList.toggle('pp-show-notes');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.title = on ? 'Hide speaker notes' : 'Show speaker notes';
+  });
+})();
+</script>
+` : '';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -78,11 +112,11 @@ body { margin: 0; background: #1a1a1a; }
 .pp-el { position: absolute; }
 .pp-slide img { max-width: none; }
 .pp-slide[hidden]{display:none}
-</style>
+${notesCss}</style>
 </head>
 <body>
 ${bodyHtml}
-<script>
+${notesButton}<script>
 (function () {
   var fit = function () {
     var k = Math.min(1, (document.documentElement.clientWidth - 32) / ${W});
@@ -91,7 +125,7 @@ ${bodyHtml}
   addEventListener('resize', fit); fit();
 })();
 </script>
-</body>
+${notesScript}</body>
 </html>
 `;
 }
@@ -110,6 +144,10 @@ export function renderDocument(presentation, rctx, opts = {}) {
       return `<div class="pp-slide pp-broken">Slide ${slide.index} could not be read</div>`;
     }
   }).join('\n');
+  // (04-02, decision 5) the toggle ships only when there is something to
+  // reveal — notes-free decks keep byte-identical output
+  const hasNotes = presentation.slides.some(
+    s => s.notes != null && String(s.notes).trim() !== '');
   // document-level sections data (01-06): one script per document, same
   // '<'-escaping rule as the per-slide timing JSON
   const sectionsJson = presentation.sections?.length
@@ -117,5 +155,5 @@ export function renderDocument(presentation, rctx, opts = {}) {
         JSON.stringify(presentation.sections.map(s => ({ name: s.name, slides: s.slides })))
           .replace(/</g, '\\u003c')}</script>`
     : '';
-  return documentShell(`<div class="pp-viewport">\n${slides}\n</div>${sectionsJson}`, presentation);
+  return documentShell(`<div class="pp-viewport">\n${slides}\n</div>${sectionsJson}`, presentation, { notesToggle: hasNotes });
 }

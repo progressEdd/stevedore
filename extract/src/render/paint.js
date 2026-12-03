@@ -96,6 +96,9 @@ export function svgPaint(fill, id, rctx) {
     }
     case 'blip': {
       const href = rctx.url(fill.partName);
+      // (04-01, decision 10) non-media part refused — no fill rather than a
+      // broken href="null" pattern; the diagnostic already fired in url()
+      if (!href) return null;
       if (fill.tile) {
         const tw = Math.max(8, Math.round(100 * (fill.tile.sx ?? 1)));
         const th = Math.max(8, Math.round(100 * (fill.tile.sy ?? 1)));

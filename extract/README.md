@@ -14,6 +14,9 @@ Options: `--split` (per-slide folder + index.html), `--slides 1,3-5`,
 library only — no installs, no network. Full CLI reference:
 `reference/usage.md`; fidelity tiers: `reference/fidelity.md`;
 post-conversion checklist: `reference/validation.md`.
+Speaker notes ride along inside every slide as a hidden `<aside class="pp-notes">`;
+in single-file output a small ✎ toggle (bottom-right) reveals them — split
+output flags them per slide in the index instead.
 
 A real worked example (20-slide LAND.E deck + its converted HTML + the full
 round-trip artifact set) lives on the development repo's `progressEdd`

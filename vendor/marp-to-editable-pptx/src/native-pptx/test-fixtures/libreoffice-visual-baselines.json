@@ -1,0 +1,395 @@
+{
+  "profile": "libreoffice-ubuntu-26.04",
+  "wholeSlideTolerancePct": 1.5,
+  "maxRegionTolerancePct": 5,
+  "slides": [
+    {
+      "wholeSlidePct": 3.07,
+      "maxRegionPct": 29.27
+    },
+    {
+      "wholeSlidePct": 5.1,
+      "maxRegionPct": 23.5
+    },
+    {
+      "wholeSlidePct": 5.43,
+      "maxRegionPct": 30.67
+    },
+    {
+      "wholeSlidePct": 6.34,
+      "maxRegionPct": 36.8
+    },
+    {
+      "wholeSlidePct": 4.43,
+      "maxRegionPct": 34.95
+    },
+    {
+      "wholeSlidePct": 3.63,
+      "maxRegionPct": 22.39
+    },
+    {
+      "wholeSlidePct": 4.87,
+      "maxRegionPct": 28.77
+    },
+    {
+      "wholeSlidePct": 3.29,
+      "maxRegionPct": 42.39
+    },
+    {
+      "wholeSlidePct": 7.51,
+      "maxRegionPct": 38.13
+    },
+    {
+      "wholeSlidePct": 2.51,
+      "maxRegionPct": 25.61
+    },
+    {
+      "wholeSlidePct": 1.83,
+      "maxRegionPct": 23.8
+    },
+    {
+      "wholeSlidePct": 3.13,
+      "maxRegionPct": 22.88
+    },
+    {
+      "wholeSlidePct": 4.43,
+      "maxRegionPct": 26.06
+    },
+    {
+      "wholeSlidePct": 6.06,
+      "maxRegionPct": 32.03
+    },
+    {
+      "wholeSlidePct": 4.22,
+      "maxRegionPct": 33.53
+    },
+    {
+      "wholeSlidePct": 5.56,
+      "maxRegionPct": 38.67
+    },
+    {
+      "wholeSlidePct": 4.44,
+      "maxRegionPct": 21.23
+    },
+    {
+      "wholeSlidePct": 2.68,
+      "maxRegionPct": 25.09
+    },
+    {
+      "wholeSlidePct": 3.64,
+      "maxRegionPct": 29.17
+    },
+    {
+      "wholeSlidePct": 2.4,
+      "maxRegionPct": 24.83
+    },
+    {
+      "wholeSlidePct": 7.98,
+      "maxRegionPct": 37.25
+    },
+    {
+      "wholeSlidePct": 12.31,
+      "maxRegionPct": 34.48
+    },
+    {
+      "wholeSlidePct": 3.01,
+      "maxRegionPct": 29.42
+    },
+    {
+      "wholeSlidePct": 2.69,
+      "maxRegionPct": 24.22
+    },
+    {
+      "wholeSlidePct": 5.15,
+      "maxRegionPct": 32.69
+    },
+    {
+      "wholeSlidePct": 7.08,
+      "maxRegionPct": 34.5
+    },
+    {
+      "wholeSlidePct": 4.6,
+      "maxRegionPct": 31.09
+    },
+    {
+      "wholeSlidePct": 4.23,
+      "maxRegionPct": 26.41
+    },
+    {
+      "wholeSlidePct": 1.86,
+      "maxRegionPct": 22.2
+    },
+    {
+      "wholeSlidePct": 3.55,
+      "maxRegionPct": 30.09
+    },
+    {
+      "wholeSlidePct": 2.37,
+      "maxRegionPct": 19.02
+    },
+    {
+      "wholeSlidePct": 5.91,
+      "maxRegionPct": 31.47
+    },
+    {
+      "wholeSlidePct": 7.22,
+      "maxRegionPct": 42.56
+    },
+    {
+      "wholeSlidePct": 7.97,
+      "maxRegionPct": 34.66
+    },
+    {
+      "wholeSlidePct": 5.3,
+      "maxRegionPct": 31.13
+    },
+    {
+      "wholeSlidePct": 2.67,
+      "maxRegionPct": 18.36
+    },
+    {
+      "wholeSlidePct": 1.67,
+      "maxRegionPct": 23.92
+    },
+    {
+      "wholeSlidePct": 2.19,
+      "maxRegionPct": 24.25
+    },
+    {
+      "wholeSlidePct": 3.7,
+      "maxRegionPct": 32.42
+    },
+    {
+      "wholeSlidePct": 6.35,
+      "maxRegionPct": 27.63
+    },
+    {
+      "wholeSlidePct": 8.4,
+      "maxRegionPct": 25.19
+    },
+    {
+      "wholeSlidePct": 5.63,
+      "maxRegionPct": 35.44
+    },
+    {
+      "wholeSlidePct": 4.98,
+      "maxRegionPct": 29.16
+    },
+    {
+      "wholeSlidePct": 3.38,
+      "maxRegionPct": 23.98
+    },
+    {
+      "wholeSlidePct": 2.15,
+      "maxRegionPct": 22.78
+    },
+    {
+      "wholeSlidePct": 4.52,
+      "maxRegionPct": 36.94
+    },
+    {
+      "wholeSlidePct": 3.12,
+      "maxRegionPct": 22.92
+    },
+    {
+      "wholeSlidePct": 3.97,
+      "maxRegionPct": 28.72
+    },
+    {
+      "wholeSlidePct": 5.56,
+      "maxRegionPct": 37.77
+    },
+    {
+      "wholeSlidePct": 4.16,
+      "maxRegionPct": 24.75
+    },
+    {
+      "wholeSlidePct": 4.78,
+      "maxRegionPct": 30.14
+    },
+    {
+      "wholeSlidePct": 3.54,
+      "maxRegionPct": 26.45
+    },
+    {
+      "wholeSlidePct": 2.68,
+      "maxRegionPct": 30.11
+    },
+    {
+      "wholeSlidePct": 3.8,
+      "maxRegionPct": 26.09
+    },
+    {
+      "wholeSlidePct": 2.76,
+      "maxRegionPct": 26.63
+    },
+    {
+      "wholeSlidePct": 4.83,
+      "maxRegionPct": 38.55
+    },
+    {
+      "wholeSlidePct": 7.99,
+      "maxRegionPct": 33.67
+    },
+    {
+      "wholeSlidePct": 4.91,
+      "maxRegionPct": 31.59
+    },
+    {
+      "wholeSlidePct": 6.9,
+      "maxRegionPct": 34.69
+    },
+    {
+      "wholeSlidePct": 6.55,
+      "maxRegionPct": 28.47
+    },
+    {
+      "wholeSlidePct": 9.28,
+      "maxRegionPct": 26.72
+    },
+    {
+      "wholeSlidePct": 3.22,
+      "maxRegionPct": 35.19
+    },
+    {
+      "wholeSlidePct": 4.86,
+      "maxRegionPct": 26.95
+    },
+    {
+      "wholeSlidePct": 2.8,
+      "maxRegionPct": 35.38
+    },
+    {
+      "wholeSlidePct": 6,
+      "maxRegionPct": 25.87
+    },
+    {
+      "wholeSlidePct": 3.1,
+      "maxRegionPct": 30.97
+    },
+    {
+      "wholeSlidePct": 2.34,
+      "maxRegionPct": 25.55
+    },
+    {
+      "wholeSlidePct": 5.68,
+      "maxRegionPct": 29.67
+    },
+    {
+      "wholeSlidePct": 6.2,
+      "maxRegionPct": 26.8
+    },
+    {
+      "wholeSlidePct": 3.53,
+      "maxRegionPct": 27.53
+    },
+    {
+      "wholeSlidePct": 2.27,
+      "maxRegionPct": 22.8
+    },
+    {
+      "wholeSlidePct": 2.01,
+      "maxRegionPct": 19.8
+    },
+    {
+      "wholeSlidePct": 1.55,
+      "maxRegionPct": 24.84
+    },
+    {
+      "wholeSlidePct": 2.99,
+      "maxRegionPct": 31.28
+    },
+    {
+      "wholeSlidePct": 2.61,
+      "maxRegionPct": 22.42
+    },
+    {
+      "wholeSlidePct": 2.23,
+      "maxRegionPct": 22.11
+    },
+    {
+      "wholeSlidePct": 3.37,
+      "maxRegionPct": 31.44
+    },
+    {
+      "wholeSlidePct": 4.11,
+      "maxRegionPct": 31.56
+    },
+    {
+      "wholeSlidePct": 3.44,
+      "maxRegionPct": 37.91
+    },
+    {
+      "wholeSlidePct": 5.7,
+      "maxRegionPct": 47.89
+    },
+    {
+      "wholeSlidePct": 3.63,
+      "maxRegionPct": 30.56
+    },
+    {
+      "wholeSlidePct": 3.84,
+      "maxRegionPct": 28.22
+    },
+    {
+      "wholeSlidePct": 5.25,
+      "maxRegionPct": 35.53
+    },
+    {
+      "wholeSlidePct": 4.63,
+      "maxRegionPct": 33.16
+    },
+    {
+      "wholeSlidePct": 3.74,
+      "maxRegionPct": 29.44
+    },
+    {
+      "wholeSlidePct": 5.39,
+      "maxRegionPct": 33.27
+    },
+    {
+      "wholeSlidePct": 4.57,
+      "maxRegionPct": 33.47
+    },
+    {
+      "wholeSlidePct": 5.23,
+      "maxRegionPct": 31.91
+    },
+    {
+      "wholeSlidePct": 4.88,
+      "maxRegionPct": 31
+    },
+    {
+      "wholeSlidePct": 5.16,
+      "maxRegionPct": 43.83
+    },
+    {
+      "wholeSlidePct": 5.61,
+      "maxRegionPct": 34.22
+    },
+    {
+      "wholeSlidePct": 6.08,
+      "maxRegionPct": 39.44
+    },
+    {
+      "wholeSlidePct": 4.62,
+      "maxRegionPct": 30.08
+    },
+    {
+      "wholeSlidePct": 9.23,
+      "maxRegionPct": 31.14
+    },
+    {
+      "wholeSlidePct": 8.41,
+      "maxRegionPct": 33.22
+    },
+    {
+      "wholeSlidePct": 4.01,
+      "maxRegionPct": 34.19
+    },
+    {
+      "wholeSlidePct": 4.68,
+      "maxRegionPct": 30.05
+    }
+  ]
+}

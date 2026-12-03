@@ -44,6 +44,8 @@ diagnostics; you never open PowerPoint.
   safe to attach, host, or commit.
 - Slides keep PowerPoint's aspect ratio and scale to the viewport.
 - Animations and transitions are recorded as embedded JSON data, not played.
+- Speaker notes are captured per slide (hidden asides); single-file output
+  has a ✎ toggle to reveal them, split mode flags them in the index.
 </DESIGN_NOTES>
 
 ## Supporting Files

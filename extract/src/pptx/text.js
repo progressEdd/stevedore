@@ -69,21 +69,34 @@ export function matchPlaceholder(spTree, ph) {
 
 // ---- a:bodyPr -------------------------------------------------------------
 
-function bodyPrOf(txBodyNode) {
-  const bp = txBodyNode?.find('a:bodyPr') ?? null;
-  const int = (k, d) => px(bp ? bp.int(k, d) : d); // default insets: 0.1"/0.05"
-  const norm = bp?.find('a:normAutofit');
+// (05-04) bodyPr attributes merge down the ph chain — first defined wins,
+// the shape's own txBody most specific (a layout/master ph's lIns="0",
+// vert, anchor, wrap, cols, autofit now reach slide ph's that omit them;
+// non-ph shapes have a null phChain and merge nothing)
+function bodyPrOf(txBodyNode, ctx = null) {
+  const present = [
+    txBodyNode?.find('a:bodyPr') ?? null,
+    ctx?.phChain?.[1] ? txBodyOf(ctx.phChain[1])?.find('a:bodyPr') ?? null : null, // layout ph
+    ctx?.phChain?.[2] ? txBodyOf(ctx.phChain[2])?.find('a:bodyPr') ?? null : null, // master ph
+  ].filter(Boolean);
+  const attr = (k) => {
+    for (const b of present) if (b.attrs[k] !== undefined) return b.attr(k);
+    return undefined;
+  };
+  const intAttr = (k, d) => { const v = attr(k); return v === undefined ? px(d) : px(Number(v)); };
+  const firstWith = (name) => { for (const b of present) { const c = b.find(name); if (c) return c; } return null; };
+  const norm = firstWith('a:normAutofit');
   const autofit = norm
     ? { fontScale: norm.num('fontScale', 100000) / 100000,
         lnSpcReduction: norm.num('lnSpcReduction', 100000) / 100000 }
-    : { fontScale: 1, lnSpcReduction: 1, ...(bp?.find('a:spAutoFit') ? { spAutoFit: true } : {}) };
+    : { fontScale: 1, lnSpcReduction: 1, ...(present.some(b => b.find('a:spAutoFit')) ? { spAutoFit: true } : {}) };
   return {
-    anchor: bp?.attr('anchor') ?? 't',
-    insets: { l: int('lIns', 91440), t: int('tIns', 45720), r: int('rIns', 91440), b: int('bIns', 45720) },
-    wrap: bp?.attr('wrap') ?? 'square',
+    anchor: attr('anchor') ?? 't',
+    insets: { l: intAttr('lIns', 91440), t: intAttr('tIns', 45720), r: intAttr('rIns', 91440), b: intAttr('bIns', 45720) },
+    wrap: attr('wrap') ?? 'square',
     autofit,
-    vert: bp?.attr('vert') ?? 'horz', // kept raw; render maps to writing-mode
-    cols: bp?.find('a:cols')?.int('num', 1) ?? 1,
+    vert: attr('vert') ?? 'horz', // kept raw; render maps to writing-mode
+    cols: firstWith('a:cols')?.int('num', 1) ?? 1,
   };
 }
 
@@ -289,7 +302,7 @@ function runOf(runNode, para, txBodyNode, ctx, lvl, paraIndex) {
 // ---- the model ----------------------------------------------------------------
 
 export function buildTextBody(txBodyNode, ctx) {
-  const body = { bodyPr: bodyPrOf(txBodyNode), paragraphs: [] };
+  const body = { bodyPr: bodyPrOf(txBodyNode, ctx), paragraphs: [] };
   if (!txBodyNode) return body;
   const paras = txBodyNode.all('a:p');
   paras.forEach((para, paraIndex) => {

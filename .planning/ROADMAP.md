@@ -6,7 +6,7 @@
 
 ## Next up
 
-**none — roadmap complete** (todo 08 `pptx-to-html-layout-fidelity` banked — `/skill:define` to mint the next phase)
+**Phase 05: layout-fidelity** (minted from banked todo 08 `pptx-to-html-layout-fidelity`)
 
 ## Phases
 
@@ -14,6 +14,7 @@
 - [x] **Phase 02: roundtrip-fidelity** — fix the LAND.E round-trip (images, media slides, formatting drift) with per-slide PNG export built into the flow
 - [x] **Phase 03: master-capabilities** — deliver the 2 promoted todos: master capability folders, multi-format export
 - [x] **Phase 04: conversion-fidelity** — deliver the 2 pending todos: vendor marp-to-editable-pptx as a switchable editable-elements export engine, fix the pptx-to-html conversion defects
+- [ ] **Phase 05: layout-fidelity** — fix the pptx→html layout-geometry gaps vs the PDF ground truth: placeholder geometry inheritance, layout decoration shapes, rotated text, grouped-shape offsets
 
 ## Phase details
 
@@ -87,6 +88,26 @@ Plans:
 - [x] 04-03: Vendor marp-to-editable-pptx v1.4.1 as engine B — progressEdd fork, curated subset, ADR-79 build wiring, CI-faithful contract gates
 - [x] 04-04: Engine selection in export/ + the .pp-slide adapter + hidden-slide policy (prompt/flag, default exclude)
 - [x] 04-05: Engine B proofs — native-elements auditor, roundtrip.sh --engine, canonical LAND.E loop, docs
+
+### Phase 05: layout-fidelity
+
+- **Goal:** Close the pptx→html layout-geometry fidelity gaps found against the ground-truth PDF after phase 04's defect fixes — placeholder geometry inherited from layout/master, layout decoration shapes rendered, rotated/vertical text honored, grouped-shape child offsets fixed.
+- **Depends on:** Phase 04 (rides its defect fixes and `$REFERENCE_DECK` gate; render/compare machinery from 02–03)
+- **Requirements:** from grilling (consolidates banked todo 08: pptx-to-html-layout-fidelity)
+- **Success criteria** (what must be TRUE):
+  1. Shapes positioned by layout/master placeholder inheritance render at their inherited positions — the "Page N" footer and interior-page logo placeholder no longer pile at the origin (logo present, page number beside the footer text)
+  2. Non-placeholder layout decoration shapes render on content slides — the gradient title-underline rule and bottom footer rule lines present
+  3. Vertical/rotated text (bodyPr `vert`, xfrm `rot`) renders along its axis instead of horizontalized
+  4. Grouped-shape child offsets are correct — the flow-band chevrons sit between band items, not overlapping them
+  5. Verified with the phase-04 pattern — committed synthetic fixtures plus the `$REFERENCE_DECK` manual gate compared page-by-page against the PDF ground truth; minor-tier drift (bullets, line-height, small box offsets) fixed opportunistically, not gating
+
+Plans:
+- [x] 05-01: Degenerate-viewBox restoration + capture-instrument clean-up (wave 1)
+- [x] 05-02: Placeholder geometry inheritance — pure slide → layout → master (wave 2)
+- [x] 05-03: EMU-domain group math + connector preset geometry (wave 3)
+- [x] 05-04: bodyPr chain merge, natural line-height, bullet markers, vertical-text mapping (wave 4)
+- [x] 05-05: The image-diff net — zero-dep Python pixel-compare on the experiments track (wave 1, parallel)
+- [x] 05-06: Ship-time regression sweep, witness re-baseline manifest, reference-deck sign-off package (wave 5)
 
 ## Progress
 

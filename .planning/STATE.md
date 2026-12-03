@@ -1,13 +1,13 @@
 ---
-next_action: /skill:define
-progress: shipped
+next_action: /skill:review
+progress: executed
 ---
 
 # State
 
-**Phase:** 04 conversion-fidelity
-**Status:** shipped — PASSED (0 requirements recorded · 12/12 decisions honored · 14/14 task verifies passed); round 04-verify2 ran both real-deck gates with `$REFERENCE_DECK` set and both passed (`REFERENCE-DECK-GATES-OK`, engine-B `NATIVE-ELEMENTS-OK` 27 slides). Code rides open PR #104 (agent/04-conversion-fidelity/master → master, unmerged — ship-time human action). Engine-B comparator FAIL is a recorded follow-up (decision 11, no tuning).
-**Next:** roadmap complete — todo 08 (pptx-to-html-layout-fidelity, found via review-time PDF comparison) banked; `/skill:define` mints the next phase from it.
+**Phase:** 05 layout-fidelity
+**Status:** executed — 6 plans run sequentially (05-01…05-06), landed via PR #123 (image-diff-net) + PR #124 (master); awaiting review. The $REFERENCE_DECK manual gate took its documented skip path — the sign-off package, witness re-baseline manifest, and the 05-03 preset-census follow-up all live in 05-06-SUMMARY.md for review to run.
+**Next:** `/skill:review` runs the reference-deck gate and ships.
 
 <!--
 STATE.md is the router surface. The frontmatter (next_action, progress) is the

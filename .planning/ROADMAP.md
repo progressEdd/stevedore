@@ -6,7 +6,7 @@
 
 ## Next up
 
-**Phase 05: layout-fidelity** (minted from banked todo 08 `pptx-to-html-layout-fidelity`)
+**none — roadmap complete**
 
 ## Phases
 
@@ -14,7 +14,7 @@
 - [x] **Phase 02: roundtrip-fidelity** — fix the LAND.E round-trip (images, media slides, formatting drift) with per-slide PNG export built into the flow
 - [x] **Phase 03: master-capabilities** — deliver the 2 promoted todos: master capability folders, multi-format export
 - [x] **Phase 04: conversion-fidelity** — deliver the 2 pending todos: vendor marp-to-editable-pptx as a switchable editable-elements export engine, fix the pptx-to-html conversion defects
-- [ ] **Phase 05: layout-fidelity** — fix the pptx→html layout-geometry gaps vs the PDF ground truth: placeholder geometry inheritance, layout decoration shapes, rotated text, grouped-shape offsets
+- [x] **Phase 05: layout-fidelity** — fix the pptx→html layout-geometry gaps vs the PDF ground truth: placeholder geometry inheritance, layout decoration shapes, rotated text, grouped-shape offsets
 
 ## Phase details
 
@@ -117,6 +117,7 @@ Plans:
 | 02 `roundtrip-fidelity` | 6/6 | Shipped | 2026-11-24 |
 | 03 `master-capabilities` | 3/3 | Shipped | 2026-11-25 |
 | 04 `conversion-fidelity` | 5/5 | Shipped | 2026-12-02 |
+| 05 `layout-fidelity` | 6/6 | Shipped | 2026-12-03 |
 
 <!--
 Conventions:

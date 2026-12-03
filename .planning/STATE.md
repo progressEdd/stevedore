@@ -1,13 +1,13 @@
 ---
-next_action: /skill:review
-progress: executed
+next_action: /skill:define
+progress: shipped
 ---
 
 # State
 
 **Phase:** 05 layout-fidelity
-**Status:** executed — 6 plans run sequentially (05-01…05-06), landed via PR #123 (image-diff-net) + PR #124 (master); awaiting review. The $REFERENCE_DECK manual gate took its documented skip path — the sign-off package, witness re-baseline manifest, and the 05-03 preset-census follow-up all live in 05-06-SUMMARY.md for review to run.
-**Next:** `/skill:review` runs the reference-deck gate and ships.
+**Status:** shipped — PASSED (11/11 decisions honored · 14/14 task verifies · 0 requirements mapped); 6 plans landed via PR #124 (master) + PR #123 (image-diff-net); review-time manual gate run on the real deck — 3 gap classes accepted as todo 10 (extended to 9 by two visual passes); roadmap complete.
+**Next:** none — roadmap complete. `/skill:todo` to bank what comes next (todo 09 and todo 10 await promotion), or `/skill:define` to mint a new phase from a one-line intent.
 
 <!--
 STATE.md is the router surface. The frontmatter (next_action, progress) is the

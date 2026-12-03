@@ -13,6 +13,13 @@ import { fontFamily } from './fonts.js';
 
 const num = (v) => Number(v.toFixed(2));
 
+// (05-04) OOXML a:spcPct line spacing is relative to the font's NATURAL
+// single line (ascent+descent+line-gap ≈ 1.2 em for typical Latin fonts),
+// not to the font size: a unitless CSS line-height of 1.0 tightened every
+// 100%-spaced line by ~17–20%. Calibrated constant — residual drift under
+// font substitution is the documented floor (CONTEXT decision 8).
+const NATURAL_LINE = 1.2;
+
 // ---- underline: all 18 ST_TextUnderlineType variants -> CSS ---------------
 // CSS has no double underline: dbl falls back to a 3px double border-bottom
 // (with display:inline-block so the border hugs the run). 'heavy' variants
@@ -50,14 +57,17 @@ const OL_TYPE = {
 const ALIGN = { l: 'left', ctr: 'center', r: 'right', just: 'justify', justLow: 'justify', thaiDist: 'justify', dist: 'justify' };
 const ANCHOR = { t: 'flex-start', ctr: 'center', b: 'flex-end' };
 
-// a:bodyPr@vert -> CSS writing-mode; wordArtVert* and anything unknown ->
-// horizontal + approx-once diagnostic
+// a:bodyPr@vert -> CSS writing-mode; wordArtVert* stack upright per glyph
+// (text-orientation:upright — the closest CSS analog, still an
+// approximation); anything unknown -> horizontal + approx-once diagnostic
 const VERT_CSS = {
   horz: '',
   vert: 'writing-mode:vertical-rl',
   vert270: 'writing-mode:vertical-rl;transform:rotate(180deg)',
   eaVert: 'writing-mode:vertical-rl',
   mongolianVert: 'writing-mode:vertical-rl',
+  wordArtVert: 'writing-mode:vertical-rl;text-orientation:upright',
+  wordArtVertRtl: 'writing-mode:vertical-rl;text-orientation:upright',
 };
 
 // hyperlink scheme whitelist — anything else (javascript:, data:, …) renders
@@ -148,7 +158,7 @@ function paraStyles(p, textBody, rctx) {
   const red = textBody.bodyPr.autofit.lnSpcReduction;
   if (p.pPr.lnSpc) {
     const { kind, v } = p.pPr.lnSpc;
-    s.push(kind === 'pct' ? `line-height:${num((v / 100000) * red)}` : `line-height:${num(v * red)}px`);
+    s.push(kind === 'pct' ? `line-height:${num((v / 100000) * NATURAL_LINE * red)}` : `line-height:${num(v * red)}px`);
   }
   const space = (prop, css) => {
     const sp = p.pPr[prop];
@@ -188,13 +198,21 @@ function listItemHtml(p, textBody, rctx, opts) {
   const s = ['list-style-type:none', `padding-left:${Math.max(marL, 0)}px`, `text-indent:${indent}px`, ...paraStyles(p, textBody, rctx)];
   let marker;
   if (bullet.type === 'pic' && bullet.picPart) {
-    // (04-01, decision 10) the part may be refused (non-media) — the
-    // diagnostic already fired in url(); fall back to the char bullet
-    const buUri = rctx.url(bullet.picPart);
+    const buUri = rctx.url(bullet.picPart); // (04-01) refused parts fall back to the char bullet
     marker = buUri
       ? `<img class="pp-bu-img" src="${buUri}"${bullet.size ? ` style="width:${bullet.size}px"` : ''} alt="">`
       : `<span aria-hidden="true">${escapeXml(bullet.char ?? '•')} </span>`;
-  } else marker = `<span aria-hidden="true">${escapeXml(bullet.char ?? '•')} </span>`;
+  } else {
+    // (05-04) the marker carries its own font/size/color — buFont's
+    // typeface, buSzPts/buSzPct, and buClr (buSzPct is parent-relative %:
+    // an approximation when runs set their own sizes)
+    const ms = [];
+    if (bullet.font) ms.push(`font-family:${fontFamily(bullet.font, rctx)}`);
+    if (bullet.size != null) ms.push(`font-size:${num(bullet.size)}px`);
+    else if (bullet.sizePct != null && bullet.sizePct !== 1) ms.push(`font-size:${num(bullet.sizePct * 100)}%`);
+    if (bullet.color) ms.push(`color:${bullet.color}`);
+    marker = `<span aria-hidden="true"${ms.length ? ` style="${ms.join(';')}"` : ''}>${escapeXml(bullet.char ?? '•')} </span>`;
+  }
   return `  <li style="${s.join(';')}">${marker}${runsHtml(p, textBody, rctx, opts)}</li>`;
 }
 
@@ -225,8 +243,13 @@ function bodyStyle(textBody, rctx) {
   if (bodyPr.wrap === 'none') s.push('white-space:nowrap');
   if (bodyPr.vert && bodyPr.vert !== 'horz') {
     const css = VERT_CSS[bodyPr.vert];
-    if (css) s.push(css);
-    else rctx.diag.addOnce('approx', `vertical text ${bodyPr.vert} rendered horizontally`, rctx.slideIndex ?? null);
+    if (css) {
+      s.push(css);
+      if (bodyPr.vert.startsWith('wordArt'))
+        rctx.diag.addOnce('approx', `vertical text ${bodyPr.vert} approximated (upright stacked)`, rctx.slideIndex ?? null);
+    } else {
+      rctx.diag.addOnce('approx', `vertical text ${bodyPr.vert} rendered horizontally`, rctx.slideIndex ?? null);
+    }
   }
   return s.join(';');
 }

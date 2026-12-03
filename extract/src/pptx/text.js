@@ -120,7 +120,11 @@ function bulletOf(pPrNode, ctx) {
     let ch = buChar.attr('char', '•');
     if (font && isSymbolFont(font)) // Wingdings bullets map before storage too
       ch = [...ch].map(c => mapSymbol(font, c.codePointAt(0), ctx.diag, ctx.slideIndex)).join('');
-    return { type: 'char', char: ch, ...(font ? { font } : {}), ...bulletSize(pPrNode) };
+    // (05-04) a:buClr — the bullet marker's own color (was dropped at
+    // parse; the marker rendered in the run color)
+    const buClrNode = pPrNode.find('a:buClr')?.children.find(c => c.name.startsWith('a:')) ?? null;
+    const color = buClrNode ? resolveColor(buClrNode, ctx) : null;
+    return { type: 'char', char: ch, ...(font ? { font } : {}), ...(color ? { color } : {}), ...bulletSize(pPrNode) };
   }
   const buAuto = pPrNode.find('a:buAutoNum');
   if (buAuto) {

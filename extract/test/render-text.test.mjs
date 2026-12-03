@@ -297,3 +297,45 @@ test('xfrm rot renders as transform:rotate on the element box (SC3)', () => {
   });
   assert.ok(html.includes('transform:rotate(270deg);transform-origin:center'), '270° = 16200000 60000ths, center origin');
 });
+
+// ---- (05-04) line-height + bullet markers + upright stacking ----------------
+
+test('spcPct 100% maps to the font natural line height (~1.2), not 1.0', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{ paragraphs: [{ pPr: '<a:pPr><a:lnSpc><a:spcPct val="100000"/></a:lnSpc></a:pPr>', runs: [{ t: 'tight' }] }] }],
+    }],
+  });
+  assert.ok(/line-height:1\.2/.test(html), '100% -> 1.2 (natural), was 1.0');
+});
+
+test('bullet marker carries buFont/buClr/buSzPct (font, color, size on the marker span)', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        paragraphs: [{
+          pPr: '<a:pPr marL="228600" indent="-228600">' +
+            '<a:buFont typeface="Arial"/><a:buSzPct val="90000"/>' +
+            '<a:buClr><a:srgbClr val="FFC000"/></a:buClr><a:buChar char="»"/></a:pPr>',
+          runs: [{ t: 'item' }],
+        }],
+      }],
+    }],
+  });
+  assert.ok(html.includes("font-family:'Arial'"), 'buFont typeface on the marker span');
+  assert.ok(/font-size:90%/.test(html), 'buSzPct 90% on the marker');
+  assert.ok(/color:#ffc000/.test(html), 'buClr color on the marker');
+  assert.ok(html.includes('aria-hidden="true" style='), 'the styled marker is still aria-hidden');
+});
+
+test('wordArtVert now stacks upright (writing-mode + text-orientation) with an approx diagnostic', () => {
+  const { html, diagnostics } = render({
+    masters: [{}],
+    slides: [{ texts: [{ bodyPrAttrs: 'vert="wordArtVert"', paragraphs: [{ runs: [{ t: 'wa' }] }] }] }],
+  });
+  assert.ok(html.includes('text-orientation:upright'), 'upright stacked glyphs');
+  assert.ok(html.includes('writing-mode:vertical-rl'), 'vertical writing mode');
+  assert.ok(diagnostics.items.some(d => d.kind === 'approx' && /wordArtVert/.test(d.msg)), 'still honestly approximated');
+});

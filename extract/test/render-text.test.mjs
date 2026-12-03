@@ -253,3 +253,89 @@ test('mono faces carry a mono fallback chain and monospace generic — (02-FX9)'
   assert.ok(!html.includes("font-family:'Consolas', Calibri"),
     'no proportional fallback inside a mono stack');
 });
+
+// ---- (05-04) bodyPr chain merge + xfrm rot ----------------------------------
+
+const bodyPhSp = (id, name, phXml, bodyAttrs, text) =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr txBox="1"/><p:nvPr>${phXml}</p:nvPr></p:nvSpPr>` +
+  `<p:spPr><a:xfrm><a:off x="190500" y="190500"/><a:ext cx="2857500" cy="1905000"/></a:xfrm>` +
+  `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+  `<p:txBody><a:bodyPr ${bodyAttrs}/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+
+test('a layout ph bodyPr inset reaches the slide ph that omits it (lIns="0")', () => {
+  const { html } = render({
+    masters: [{}],
+    layouts: [{ shapes: bodyPhSp(2, 'Footer 12', '<p:ph type="ftr" idx="12"/>', 'lIns="0"', 'Layout prompt') }],
+    slides: [{ shapes: bodyPhSp(3, 'Footer 12', '<p:ph type="ftr" idx="12"/>', '', 'Edge text') }],
+  });
+  assert.match(html, /padding:\d+px \d+px \d+px 0px/, 'left inset inherited: text starts at the box edge');
+  assert.ok(!html.includes('Layout prompt'), 'the layout ph node itself never renders');
+});
+
+test('a layout ph bodyPr vert="vert" reaches the slide ph that omits it', () => {
+  const { html } = render({
+    masters: [{}],
+    layouts: [{ shapes: bodyPhSp(2, 'Body 1', '<p:ph type="body" idx="1"/>', 'vert="vert"', 'Layout prompt') }],
+    slides: [{ shapes: bodyPhSp(3, 'Body 1', '<p:ph type="body" idx="1"/>', '', 'Runs the axis') }],
+  });
+  assert.ok(html.includes('writing-mode:vertical-rl'), 'inherited vert maps to writing-mode');
+});
+
+test("the shape's own bodyPr attribute beats the layout ph's (vert=horz overrides)", () => {
+  const { html } = render({
+    masters: [{}],
+    layouts: [{ shapes: bodyPhSp(2, 'Body 1', '<p:ph type="body" idx="1"/>', 'vert="vert"', 'p') }],
+    slides: [{ shapes: bodyPhSp(3, 'Body 1', '<p:ph type="body" idx="1"/>', 'vert="horz"', 'q') }],
+  });
+  assert.ok(!html.includes('writing-mode'), 'own horz wins over the inherited vert');
+});
+
+test('xfrm rot renders as transform:rotate on the element box (SC3)', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{ texts: [{ text: 'axis', rot: 16200000 }] }],
+  });
+  assert.ok(html.includes('transform:rotate(270deg);transform-origin:center'), '270° = 16200000 60000ths, center origin');
+});
+
+// ---- (05-04) line-height + bullet markers + upright stacking ----------------
+
+test('spcPct 100% maps to the font natural line height (~1.2), not 1.0', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{ paragraphs: [{ pPr: '<a:pPr><a:lnSpc><a:spcPct val="100000"/></a:lnSpc></a:pPr>', runs: [{ t: 'tight' }] }] }],
+    }],
+  });
+  assert.ok(/line-height:1\.2/.test(html), '100% -> 1.2 (natural), was 1.0');
+});
+
+test('bullet marker carries buFont/buClr/buSzPct (font, color, size on the marker span)', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        paragraphs: [{
+          pPr: '<a:pPr marL="228600" indent="-228600">' +
+            '<a:buFont typeface="Arial"/><a:buSzPct val="90000"/>' +
+            '<a:buClr><a:srgbClr val="FFC000"/></a:buClr><a:buChar char="»"/></a:pPr>',
+          runs: [{ t: 'item' }],
+        }],
+      }],
+    }],
+  });
+  assert.ok(html.includes("font-family:'Arial'"), 'buFont typeface on the marker span');
+  assert.ok(/font-size:90%/.test(html), 'buSzPct 90% on the marker');
+  assert.ok(/color:#ffc000/.test(html), 'buClr color on the marker');
+  assert.ok(html.includes('aria-hidden="true" style='), 'the styled marker is still aria-hidden');
+});
+
+test('wordArtVert now stacks upright (writing-mode + text-orientation) with an approx diagnostic', () => {
+  const { html, diagnostics } = render({
+    masters: [{}],
+    slides: [{ texts: [{ bodyPrAttrs: 'vert="wordArtVert"', paragraphs: [{ runs: [{ t: 'wa' }] }] }] }],
+  });
+  assert.ok(html.includes('text-orientation:upright'), 'upright stacked glyphs');
+  assert.ok(html.includes('writing-mode:vertical-rl'), 'vertical writing mode');
+  assert.ok(diagnostics.items.some(d => d.kind === 'approx' && /wordArtVert/.test(d.msg)), 'still honestly approximated');
+});

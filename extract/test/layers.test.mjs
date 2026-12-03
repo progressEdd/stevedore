@@ -139,3 +139,169 @@ test("slide-layer placeholders are never filtered (they ARE the slide's content)
   assert.ok(html.includes('Plain body'));
   assert.ok(!html.includes('Click to edit'));
 });
+
+// ---- (05-02) placeholder geometry inheritance fixtures ----------------------
+
+// ph sp WITHOUT own xfrm by default (the texts knob always writes one — raw
+// shapes XML is the seam); layout/master ph's use the same builder
+const inhSp = (id, name, phXml, opts = {}) =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr txBox="1"/><p:nvPr>${phXml}</p:nvPr></p:nvSpPr>` +
+  `<p:spPr>${opts.xfrm ?? ''}</p:spPr>` +
+  `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>${opts.text ?? 'Content'}</a:t></a:r></a:p></p:txBody></p:sp>`;
+const inhXfrm = (x, y, cx, cy) => `<a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>`;
+
+test('footer ph with an empty layout match inherits the MASTER rect (type-only fallback, decision 9)', () => {
+  const { html, diagnostics } = render({
+    masters: [{
+      shapes: inhSp(3, 'Footer Placeholder 3', '<p:ph type="ftr" idx="3"/>',
+        { xfrm: inhXfrm(1504950, 6457950, 5572125, 171450), text: 'Master footer prompt' }), // the master ftr rect: 158, 678, 585×18 px
+    }],
+    layouts: [{
+      shapes: inhSp(4, 'Footer Placeholder 12', '<p:ph type="ftr" idx="12"/>', { text: 'Layout prompt' }), // empty spPr — no xfrm
+    }],
+    slides: [{
+      shapes: inhSp(5, 'Footer Placeholder 12', '<p:ph type="ftr" idx="12"/>', { text: 'Real footer' }),
+    }],
+  });
+  assert.ok(html.includes('Real footer'), 'the slide ph content renders');
+  assert.ok(html.includes('left:158px;top:678px'), 'the MASTER ftr rect — pure inheritance, no footer-class constants');
+  assert.ok(!html.includes('left:0px;top:0px'), 'no origin pile and no phantom (0,0) copies');
+  assert.equal((html.match(/Real footer/g) ?? []).length, 1, 'exactly one copy — lookup, never emit');
+  assert.ok(!html.includes('Master footer prompt') && !html.includes('Layout prompt'),
+    'under-layer ph nodes are looked up, never emitted (the 04-01 filter holds)');
+  assert.ok(!diagnostics.items.some(d => /geometry unresolvable/.test(d.msg)),
+    'the slide ph resolved — no unresolvable diagnostic');
+});
+
+test('exact (type, idx) match beats type-only within a layer: master ftr idx 12 wins over the first-in-order ftr idx 3', () => {
+  const { html } = render({
+    masters: [{
+      shapes:
+        inhSp(3, 'Footer Placeholder 3', '<p:ph type="ftr" idx="3"/>',
+          { xfrm: inhXfrm(1504950, 6457950, 5572125, 171450) }) +  // first in doc order: 158, 678
+        inhSp(9, 'Footer Placeholder 12', '<p:ph type="ftr" idx="12"/>',
+          { xfrm: inhXfrm(2286000, 6457950, 5572125, 171450) }),   // 240, 678
+    }],
+    layouts: [{}],
+    slides: [{ shapes: inhSp(5, 'Footer Placeholder 12', '<p:ph type="ftr" idx="12"/>', { text: 'Exact wins' }) }],
+  });
+  assert.ok(html.includes('left:240px;top:678px'), 'exact (ftr, idx 12) match at the master level');
+  assert.ok(!html.includes('left:158px'), 'type-only fallback does NOT preempt the exact match');
+});
+
+test('title ph without xfrm inherits the layout title box (type match, idx 4294967295 = absent)', () => {
+  const { html } = render({
+    masters: [{}],
+    layouts: [{
+      shapes: inhSp(2, 'Title 4', '<p:ph type="title"/>',
+        { xfrm: inhXfrm(1143000, 1365250, 9906000, 1325563), text: 'Layout title prompt' }), // 120, 143 px
+    }],
+    slides: [{
+      shapes: inhSp(6, 'Title 5', '<p:ph type="title" idx="4294967295"/>', { text: 'Real title' }),
+    }],
+  });
+  assert.ok(html.includes('Real title'));
+  assert.ok(html.includes('left:120px;top:143px'), 'the layout title rect inherited');
+  assert.ok(!html.includes('Layout title prompt'));
+});
+
+test("the slide ph's own xfrm always wins over inheritance", () => {
+  const { html } = render({
+    masters: [{}],
+    layouts: [{
+      shapes: inhSp(2, 'Title 4', '<p:ph type="title"/>', { xfrm: inhXfrm(1143000, 1365250, 9906000, 1325563) }),
+    }],
+    slides: [{
+      shapes: inhSp(6, 'Title 5', '<p:ph type="title"/>',
+        { xfrm: inhXfrm(190500, 190500, 2857500, 1905000), text: 'Own box' }), // 20, 20, 300×200 px
+    }],
+  });
+  assert.ok(html.includes('left:20px;top:20px'), 'own xfrm, not the inherited layout rect');
+});
+
+test('a layout ph carrying xfrm positions the inheriting slide ph (authored layout geometry beats the master)', () => {
+  const { html } = render({
+    masters: [{
+      shapes: inhSp(3, 'Footer Placeholder 3', '<p:ph type="ftr" idx="3"/>',
+        { xfrm: inhXfrm(1504950, 6457950, 5572125, 171450), text: 'Master footer prompt' }), // 158, 678
+    }],
+    layouts: [{
+      shapes: inhSp(4, 'Footer Placeholder 12', '<p:ph type="ftr" idx="12"/>',
+        { xfrm: inhXfrm(2286000, 6457950, 5572125, 171450) }), // 240, 678 — layout 7's shape class
+    }],
+    slides: [{
+      shapes: inhSp(5, 'Footer Placeholder 12', '<p:ph type="ftr" idx="12"/>', { text: 'Authored spot' }),
+    }],
+  });
+  assert.ok(html.includes('left:240px;top:678px'), 'the layout ph rect wins — the chain stops at the first provider');
+  assert.ok(!html.includes('left:158px'), 'the master is never consulted once the layout provides geometry');
+});
+
+test('per-property resolution: a partial layout xfrm (off only) inherits ext from the master', () => {
+  const { html } = render({
+    masters: [{
+      shapes: inhSp(3, 'Footer Placeholder 3', '<p:ph type="ftr" idx="3"/>',
+        { xfrm: inhXfrm(1504950, 6457950, 5572125, 171450) }), // full: 158, 678, 585×18
+    }],
+    layouts: [{
+      shapes: `<p:sp><p:nvSpPr><p:cNvPr id="4" name="Footer Placeholder 12"/><p:cNvSpPr txBox="1"/>` +
+        `<p:nvPr><p:ph type="ftr" idx="12"/></p:nvPr></p:nvSpPr>` +
+        `<p:spPr><a:xfrm><a:off x="2286000" y="6457950"/></a:xfrm></p:spPr>` + // partial: off only (240, 678)
+        `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>Layout prompt</a:t></a:r></a:p></p:txBody></p:sp>`,
+    }],
+    slides: [{ shapes: inhSp(5, 'Footer Placeholder 12', '<p:ph type="ftr" idx="12"/>', { text: 'Partial chain' }) }],
+  });
+  assert.ok(html.includes('left:240px;top:678px;width:585px;height:18px'),
+    'x/y from the layout off, w/h from the master ext — ECMA-376 per-property inheritance');
+  assert.ok(!html.includes('Layout prompt'), 'lookup, never emit');
+});
+
+test('a non-placeholder shape without xfrm keeps the tolerated 0,0 + missing diagnostic', () => {
+  const { html, diagnostics } = render({
+    masters: [{}],
+    slides: [{
+      shapes: `<p:sp><p:nvSpPr><p:cNvPr id="7" name="Bare"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
+        `<p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>Bare</a:t></a:r></a:p></p:txBody></p:sp>`,
+    }],
+  });
+  assert.ok(html.includes('left:0px;top:0px'), 'unchanged tolerance for ph-less shapes');
+  assert.ok(diagnostics.items.some(d => d.msg === 'shape without xfrm'));
+});
+
+test('a ph whose whole chain is empty keeps a missing diagnostic', () => {
+  const { html, diagnostics } = render({
+    masters: [{}],
+    layouts: [{}],
+    slides: [{ shapes: inhSp(8, 'Body 9', '<p:ph type="body" idx="9"/>', { text: 'B' }) }],
+  });
+  assert.ok(html.includes('left:0px;top:0px'));
+  assert.ok(diagnostics.items.some(d => /geometry unresolvable/.test(d.msg)));
+});
+
+test('the deck sldNum chain: "Page N" (authored content) at the master rect — pre-#104 placement, zero duplicate copies', () => {
+  const { html } = render({
+    masters: [{
+      shapes: inhSp(4, 'Slide Number Placeholder 4', '<p:ph type="sldNum" idx="4"/>',
+        { xfrm: inhXfrm(457200, 6457950, 857250, 171450), text: 'Master sldNum prompt' }), // the master sldNum rect: 48, 678, 90×18 px
+    }],
+    layouts: [{
+      shapes: inhSp(13, 'Slide Number Placeholder 13', '<p:ph type="sldNum" idx="13"/>', { text: 'Layout sldNum prompt' }), // empty spPr — no xfrm
+    }],
+    slides: [
+      { texts: [{ text: 'One', title: true }] },
+      {
+        shapes: `<p:sp><p:nvSpPr><p:cNvPr id="9" name="Slide Number 13"/><p:cNvSpPr txBox="1"/>` +
+          `<p:nvPr><p:ph type="sldNum" sz="quarter" idx="13"/></p:nvPr></p:nvSpPr><p:spPr/>` +
+          `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>Page </a:t></a:r>` +
+          `<a:fld id="{3C3BF2AC-BA61-4360-8A5C-54733A427FAD}" type="slidenum"><a:rPr lang="en-US" dirty="0"/><a:t>2</a:t></a:fld>` +
+          `</a:p></p:txBody></p:sp>`,
+      },
+    ],
+  });
+  assert.ok(html.includes('left:48px;top:678px'), 'the master sldNum rect (48, 678) — decision 9 pure inheritance');
+  assert.ok(html.includes('Page 2'), 'authored content: the "Page " literal + the live slidenum field (slideIndex 2)');
+  assert.equal((html.match(/Page 2/g) ?? []).length, 1, 'exactly one copy — the pre-#104 phantom duplicates stay gone');
+  assert.ok(!html.includes('left:0px;top:0px'), 'no (0,0) junk copies');
+  assert.ok(!html.includes('Master sldNum prompt') && !html.includes('Layout sldNum prompt'),
+    'under-layer prompt text never renders');
+});

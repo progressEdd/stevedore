@@ -11,6 +11,9 @@
 //   (04-01) relsPart — the part whose rels resolve this element's
 //   r:embed/r:link/r:id rIds: the layer's own part for master/layout walks
 //   (ctx.partName for slides, the drawing part for SmartArt drawings).
+//   (05-03) geomEmu — unrounded EMU floats, kept so group affines round
+//   exactly once at emission; groupRect — the mapped group rect (px) for
+//   the rotated .pp-group wrapper.
 
 import { XNode } from '../util/xml.js';
 import { parseTiming } from './timing.js';
@@ -33,11 +36,13 @@ function chooseAlternate(ac) {
   return ac.find('mc:Fallback') ?? null;
 }
 
-function geomOf(node, xfrmPath, ctx) {
+function geomOf(node, xfrmPath, ctx, ph = null) {
   const xfrm = node.path(xfrmPath);
   if (!xfrm) {
-    // PowerPoint tolerates shapes without xfrm; so do we
-    ctx.diag.add('missing', 'shape without xfrm', ctx.slideIndex);
+    // PowerPoint tolerates shapes without xfrm; so do we — (05-02) a
+    // slide-layer placeholder defers to the inheritance pass in
+    // buildSlide, which fires this diagnostic only when nothing resolves
+    if (!ph) ctx.diag.add('missing', 'shape without xfrm', ctx.slideIndex);
     return { x: 0, y: 0, w: 0, h: 0, rot: 0 };
   }
   const off = xfrm.find('a:off');
@@ -48,6 +53,21 @@ function geomOf(node, xfrmPath, ctx) {
     w: px(ext ? ext.int('cx', 0) : 0),
     h: px(ext ? ext.int('cy', 0) : 0),
     rot: xfrm.num('rot', 0), // 60000ths of a degree, kept raw
+  };
+}
+
+// (05-03) unrounded EMU geometry — group affines compose in EMU floats and
+// round to px exactly once, at emission. The old path px-rounded
+// off/ext/chOff/chExt BEFORE scaling, collapsing legitimate sub-pixel child
+// spaces (a 191×196 EMU chExt rounded to 0 and its children landed 0×0;
+// the correct scale is ≈1812×).
+function geomEmuOf(node, xfrmPath) {
+  const xfrm = node.path(xfrmPath);
+  if (!xfrm) return { x: 0, y: 0, w: 0, h: 0 };
+  const off = xfrm.find('a:off'), ext = xfrm.find('a:ext');
+  return {
+    x: off ? off.num('x', 0) : 0, y: off ? off.num('y', 0) : 0,
+    w: ext ? ext.num('cx', 0) : 0, h: ext ? ext.num('cy', 0) : 0,
   };
 }
 
@@ -170,7 +190,8 @@ function shapeElement(node, layer, ctx, kind, tf, relsPart = ctx.partName) {
     id: cnvPr ? cnvPr.int('id', 0) : 0,
     name: cnvPr ? cnvPr.attr('name', '') : '',
     ph: phNode ? { type: phNode.attr('type', 'body'), idx: phNode.attr('idx', '') } : null,
-    geom: geomOf(node, 'p:spPr/a:xfrm', ctx),
+    geom: geomOf(node, 'p:spPr/a:xfrm', ctx, layer === 'slide' ? phNode : null),
+    geomEmu: geomEmuOf(node, 'p:spPr/a:xfrm'),
     text: textOfBody(node),
     image,
     relsPart, // (04-01) the part whose rels own this element's rIds (the layer's own part for master/layout walks)
@@ -179,14 +200,35 @@ function shapeElement(node, layer, ctx, kind, tf, relsPart = ctx.partName) {
   return withTf(el, tf);
 }
 
-// affine remap for group children: x' = dx + kx*x, w' = kx*w (in px)
+// apply group steps (innermost first) to an EMU box, mirrors included:
+//   no flip:  x' = dx + kx·x                 w' = kx·w
+//   flipH:    x' = dx + kx·(mirX − x − w)    (mirror about the child center)
+function applySteps(emu, steps) {
+  let { x, y, w, h } = emu;
+  for (const t of steps) {
+    x = t.flipH ? t.dx + t.kx * (t.mirX - x - w) : t.dx + t.kx * x;
+    y = t.flipV ? t.dy + t.ky * (t.mirY - y - h) : t.dy + t.ky * y;
+    w = t.kx * w;
+    h = t.ky * h;
+  }
+  return { x, y, w, h };
+}
+
+// affine remap for group children: maps geomEmu through the step list and
+// re-derives the px geom with a SINGLE rounding (05-03)
 function withTf(el, tf) {
   if (!tf) return el;
-  el.geom = { ...el.geom,
-    x: Math.round(tf.dx + tf.kx * el.geom.x),
-    y: Math.round(tf.dy + tf.ky * el.geom.y),
-    w: Math.round(tf.kx * el.geom.w),
-    h: Math.round(tf.ky * el.geom.h) };
+  const e = el.geomEmu ?? {
+    x: el.geom.x * EMU_PER_PX, y: el.geom.y * EMU_PER_PX,
+    w: el.geom.w * EMU_PER_PX, h: el.geom.h * EMU_PER_PX,
+  };
+  const m = applySteps(e, tf);
+  el.geom = {
+    x: Math.round(m.x / EMU_PER_PX), y: Math.round(m.y / EMU_PER_PX),
+    w: Math.round(m.w / EMU_PER_PX), h: Math.round(m.h / EMU_PER_PX),
+    rot: el.geom.rot,
+  };
+  el.geomEmu = m;
   return el;
 }
 
@@ -226,6 +268,7 @@ function frameElement(node, layer, ctx, tf, relsPart = ctx.partName) {
     name: cnvPr ? cnvPr.attr('name', '') : '',
     ph: null,
     geom: geomOf(node, 'p:xfrm', ctx),
+    geomEmu: geomEmuOf(node, 'p:xfrm'),
     text: '',
     image: null,
     node,
@@ -237,43 +280,52 @@ function frameElement(node, layer, ctx, tf, relsPart = ctx.partName) {
 
 let groupSeq = 0; // per-package group id counter (render groups runs by it)
 
-// p:grpSpPr/a:xfrm as an affine child-space -> slide-space map (px first):
-//   childX' = gx + (childX - cx) * (gw / cw)   =>   dx + kx * childX
-// chExt 0 guards to identity scale (kx = 1). Adapted from upstream.
+// p:grpSpPr/a:xfrm as an EMU-domain child-space → parent-space step:
+//   parent = off + (child − chOff)·(ext/chExt)
+// FLOATS in EMU — px conversion happens once, at emission (05-03).
+// flipH/flipV mirror children about the child-space box center BEFORE the
+// affine (mirX/mirY = the child-space mirror planes). chExt 0 guards the
+// scale to identity (k = 1). `rect` is the group's own box in parent-space
+// EMU — the rotated wrapper's truth (task 2).
 function groupTransform(node, ctx) {
   const xfrm = node.path('p:grpSpPr/a:xfrm');
-  const pxOf = (el, k) => px(el ? el.int(k, 0) : 0);
+  const emu = (el, k) => (el ? el.num(k, 0) : 0); // FLOAT EMU — never px here
   const off = xfrm?.find('a:off'), ext = xfrm?.find('a:ext');
   const chOff = xfrm?.find('a:chOff'), chExt = xfrm?.find('a:chExt');
-  const gw = pxOf(ext, 'cx'), gh = pxOf(ext, 'cy');
-  const cw = pxOf(chExt, 'cx'), ch = pxOf(chExt, 'cy');
+  const gw = emu(ext, 'cx'), gh = emu(ext, 'cy');
+  const cw = emu(chExt, 'cx'), ch = emu(chExt, 'cy');
   const kx = cw > 0 ? gw / cw : 1;
   const ky = ch > 0 ? gh / ch : 1;
   return {
     kx, ky,
-    dx: pxOf(off, 'x') - pxOf(chOff, 'x') * kx,
-    dy: pxOf(off, 'y') - pxOf(chOff, 'y') * ky,
+    dx: emu(off, 'x') - emu(chOff, 'x') * kx,
+    dy: emu(off, 'y') - emu(chOff, 'y') * ky,
     rot: xfrm?.num('rot', 0) ?? 0,
+    flipH: xfrm?.attr('flipH') === '1',
+    flipV: xfrm?.attr('flipV') === '1',
+    mirX: emu(chOff, 'x') + cw, // child-space mirror plane (right edge)
+    mirY: emu(chOff, 'y') + ch,
+    rect: { x: emu(off, 'x'), y: emu(off, 'y'), w: gw, h: gh },
   };
 }
 
-// concatenate an inner group transform under an outer one: outer(inner(x))
-const composeTf = (outer, inner) => !outer ? inner : {
-  kx: outer.kx * inner.kx,
-  ky: outer.ky * inner.ky,
-  dx: outer.dx + outer.kx * inner.dx,
-  dy: outer.dy + outer.ky * inner.dy,
-  rot: inner.rot,
-};
-
 function groupElements(node, layer, ctx, tf, relsPart) {
   const t = groupTransform(node, ctx);
-  const composed = composeTf(tf, t);
+  const steps = [t, ...(tf ?? [])]; // child space → this group → … → slide
   const groupId = ++groupSeq;
+  // (05-03) the group's slide-space rect: its own off/ext live in the
+  // PARENT space — map them through the OUTER steps only
+  const r = applySteps(t.rect, tf ?? []);
+  const rect = {
+    x: Math.round(r.x / EMU_PER_PX), y: Math.round(r.y / EMU_PER_PX),
+    w: Math.round(r.w / EMU_PER_PX), h: Math.round(r.h / EMU_PER_PX),
+  };
   const out = [];
   for (const child of node.children) {
-    for (const el of buildElement(child, layer, ctx, composed, relsPart)) {
-      if (el.groupId == null) { el.groupId = groupId; el.groupRot = t.rot; } // innermost wins
+    for (const el of buildElement(child, layer, ctx, steps, relsPart)) {
+      if (el.groupId == null) {
+        el.groupId = groupId; el.groupRot = t.rot; el.groupRect = rect; // innermost wins
+      }
       out.push(el);
     }
   }
@@ -292,6 +344,78 @@ function buildElement(node, layer, ctx, tf = null, relsPart = ctx.partName) {
     case 'p:graphicFrame': return [frameElement(node, layer, ctx, tf, relsPart)];
     case 'p:grpSp': return groupElements(node, layer, ctx, tf, relsPart);
     default: return []; // nvGrpSpPr / grpSpPr wrappers and unknown tags
+  }
+}
+
+// (05-02, decision 9) the geometry-layer placeholder matcher: exact
+// (type, idx) match first, then type-only fallback — idx normalized
+// (4294967295 / absent = no idx, PowerPoint's "no idx" sentinel). Distinct
+// from text.js's matchPlaceholder (type-first): the text phChain keeps its
+// own rule and its own tests; geometry needs the exact-first order — this
+// deck's chain is slide ftr/sldNum idx 12/13 → layout idx 12/13 (exact,
+// empty spPr) → master idx 3/4 (type-only match carrying the xfrm).
+function matchGeomPlaceholder(spTree, ph) {
+  if (!spTree || !ph) return null;
+  const norm = (v) => (v === undefined || v === null || v === '' || v === '4294967295') ? '' : String(v);
+  const wantIdx = norm(ph.idx);
+  const sameType = [];
+  for (const sp of spTree.children) {
+    if (!sp.name.startsWith('p:')) continue;
+    const phNode = sp.children.find(c => c.name.startsWith('p:nv'))?.path('p:nvPr/p:ph') ?? null;
+    if (!phNode) continue;
+    if (phNode.attr('type', 'body') !== ph.type) continue;
+    sameType.push(sp);
+    if (wantIdx !== '' && norm(phNode.attr('idx', '')) === wantIdx) return sp; // exact (type, idx)
+  }
+  return sameType[0] ?? null; // type-only fallback: first same-type ph in doc order
+}
+
+// (05-02, decisions 1+9) placeholder geometry inheritance — slide → layout
+// → master, per-property: a:off, a:ext and @rot each inherit from the first
+// layer's matching ph that provides them (a partial xfrm inherits its
+// missing children, per ECMA-376). Footer-class types take the SAME chain —
+// no built-in defaults (decision 9's flip): "Page N" lands at the master's
+// sldNum rect (48, 678.3) and the footer text at the master's ftr rect
+// (158.5, 678.3) — the deck's authored layout. The ground-truth PDF's own
+// footer-band placement (text ≈48, bare number bottom-right) is expected
+// drift, signed off at review (decision 6), not a target. The under-layer
+// ph NODES are never emitted (the walkLayer filter stays) — only the
+// resolved rect is copied onto the slide's own element, reproducing the
+// pre-#104 placement without the phantom copies. The chain is metadata,
+// not paint: layout/master ph's are consulted even when showMasterSp hides
+// their shapes. Inherited rot rides geom.rot (elementBox already emits
+// transform:rotate from it); inherited flipH/flipV are NOT copied
+// (geometrySvg reads the shape's own xfrm for flips; nothing in any known
+// deck exercises inherited flips). Placeholders are top-level slide shapes
+// in real decks — a ph inside a group is degenerate; the pass processes
+// slide-layer ph's uniformly, matching the walk's own layer tagging.
+function inheritPlaceholderGeometry(elements, ctx, layoutRoot, masterRoot) {
+  const spTreeOf = (root) => root?.path('p:cSld/p:spTree') ?? null;
+  const trees = [spTreeOf(layoutRoot), spTreeOf(masterRoot)];
+  for (const el of elements) {
+    if (el.layer !== 'slide' || !el.ph) continue;
+    if (el.node?.path('p:spPr/a:xfrm')) continue; // own geometry — nothing to inherit
+    const ph = { ...el.ph, idx: el.ph.idx === '4294967295' ? '' : el.ph.idx }; // UINT32_MAX = "no idx"
+    const xfrms = trees.map(t => matchGeomPlaceholder(t, ph)?.path('p:spPr/a:xfrm') ?? null);
+    const firstOf = (name) => {
+      for (const x of xfrms) { const c = x?.find(name) ?? null; if (c) return c; }
+      return null;
+    };
+    const off = firstOf('a:off');
+    const ext = firstOf('a:ext');
+    let rotXfrm = null;
+    for (const x of xfrms) if (x && x.attrs.rot !== undefined) { rotXfrm = x; break; }
+    if (!off && !ext && !rotXfrm) {
+      ctx.diag.add('missing', 'placeholder geometry unresolvable (no xfrm on shape, layout, or master)', ctx.slideIndex);
+      continue;
+    }
+    el.geom = {
+      x: off ? px(off.int('x', 0)) : el.geom.x,
+      y: off ? px(off.int('y', 0)) : el.geom.y,
+      w: ext ? px(ext.int('cx', 0)) : el.geom.w,
+      h: ext ? px(ext.int('cy', 0)) : el.geom.h,
+      rot: rotXfrm ? rotXfrm.num('rot', 0) : el.geom.rot,
+    };
   }
 }
 
@@ -372,6 +496,7 @@ export function buildSlide(sldRoot, ctx) {
     if (layoutRoot) elements.push(...walkLayer(layoutRoot, 'layout', layoutName));
   }
   elements.push(...walkSpTree(sldRoot.path('p:cSld/p:spTree'), ctx, 'slide', ctx.partName));
+  inheritPlaceholderGeometry(elements, ctx, layoutRoot, masterRoot);
 
   // chain inputs for the 01-04 text engine: the resolved layout/master roots
   // (already parsed, cached in the package) + presentation p:defaultTextStyle

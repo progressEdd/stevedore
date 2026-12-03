@@ -83,6 +83,17 @@ export const PRESETS = {
   ellipse: ({ w, h }) => ellipseSub(w / 2, h / 2, w / 2, h / 2),
   line: ({ w, h }) => `M0,${h} L${w},0`,
 
+  // (05-03, decision 10) bentConnector3 — the elbow route (H → V → H, adj1
+  // splits the horizontal runs) per the OOXML preset definition; the
+  // reference deck's slide-6 elbow drifted 24×302 px as a box fallback
+  // before. Per-shape flipH/flipV mirroring (render/shape.js) handles the
+  // routed variants. bentConnector4+ and the other ~90 presets stay
+  // box-fallback + diagnostic until a deck needs them (census-bounded).
+  bentConnector3: ({ w, h, adj1 = 50000 }) => {
+    const x1 = (w * adj1) / 100000;
+    return `M0,0 L${n(x1)},0 L${n(x1)},${n(h)} L${n(w)},${n(h)}`;
+  },
+
   triangle: ({ w, h }) => poly([[w / 2, 0], [w, h], [0, h]]),
   rtTriangle: ({ w, h }) => poly([[0, 0], [0, h], [w, h]]),
   diamond: ({ w, h }) => poly([[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]]),

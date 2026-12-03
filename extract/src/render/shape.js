@@ -75,7 +75,16 @@ export function geometrySvg(element, rctx, idPrefix) {
   }
 
   const transformAttr = transform ? ` transform="${transform}"` : '';
-  return `<svg class="pp-geom" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none" style="position:absolute;left:0;top:0;overflow:visible">` +
+  // (05-01) a zero viewBox width or height disables SVG rendering outright
+  // (SVG 1.1 §7.7) — zero-extent connectors (a:ext cx or cy = 0: the deck's
+  // gradient title-underline/footer rules and the in-group flow-band
+  // connectors) were emitted at the right position with the right stroke
+  // and painted NOTHING. Clamp degenerate dimensions to 1: the path still
+  // runs the full real axis, the stroke width covers the clamped axis, and
+  // overflow:visible (already set) lets the paint bleed symmetrically.
+  // Non-degenerate shapes are byte-identical to before.
+  const vw = Math.max(w, 1), vh = Math.max(h, 1);
+  return `<svg class="pp-geom" viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}" preserveAspectRatio="none" style="position:absolute;left:0;top:0;overflow:visible">` +
     (defs.length ? `\n  <defs>${defs.join('')}</defs>` : '') +
     `\n  <path d="${built?.path ?? `M0,0 H${w} V${h} H0 Z`}" fill="${fillAttr}" fill-rule="evenodd"${transformAttr}${strokeAttrs}/>` +
     extra +

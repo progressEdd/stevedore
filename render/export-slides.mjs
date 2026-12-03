@@ -103,6 +103,13 @@ async function main() {
       svg[data-marpit-svg]{position:static!important;opacity:1!important;content-visibility:visible!important;z-index:auto!important;pointer-events:auto!important}
       .bespoke-marp-osc{display:none!important}
       .pp-slide{transform:none!important;margin:0!important}
+      /* (05-01) the single-file notes toggle (04-02) is presentation chrome,
+         never deck content: a notes-carrying deck painted the fixed ✎ button
+         into every capture (a false corner diff vs the PDF, entangled with
+         the real page-number diff). Hidden at capture time; no element
+         matches on notes-free decks (the LAND.E witness included), so their
+         captures are unchanged. */
+      .pp-notes-toggle{display:none!important}
       /* (02-FX4) Converter shape+text boxes emit the fill svg as a POSITIONED
          sibling (position:absolute) and .pp-text as static — positioned boxes
          paint in CSS 2.1 App E step 8, above static content (steps 4–7), so

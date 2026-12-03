@@ -86,6 +86,7 @@ function lineXml(line) {
 function spPrXml(entry, i) {
   const geom = entry.geom ?? 'rect';
   const flip = entry.flipH ? ' flipH="1"' : '';
+  const rot = entry.rot != null ? ` rot="${entry.rot}"` : ''; // (05-04) xfrm rotation knob — SC3 fixtures
   const fill = entry.fill
     ? `<a:solidFill><a:srgbClr val="${entry.fill}"/></a:solidFill>` : '';
   const grad = entry.grad
@@ -96,7 +97,7 @@ function spPrXml(entry, i) {
   const effects = entry.effects
     ? '<a:effectLst><a:outerShdw blurRad="50800" dist="38100" dir="2700000" algn="tl">' +
       '<a:srgbClr val="000000"><a:alpha val="40000"/></a:srgbClr></a:outerShdw></a:effectLst>' : '';
-  return `<p:spPr><a:xfrm${flip}><a:off x="${entry.x ?? 838200}" y="${entry.y ?? 365125 + i * 1500000}"/>` +
+  return `<p:spPr><a:xfrm${flip}${rot}><a:off x="${entry.x ?? 838200}" y="${entry.y ?? 365125 + i * 1500000}"/>` +
     `<a:ext cx="${entry.cx ?? 9144000}" cy="${entry.cy ?? 1325563}"/></a:xfrm>` +
     `<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${fill}${grad}` +
     `${lineXml(entry.line)}${effects}</p:spPr>`;

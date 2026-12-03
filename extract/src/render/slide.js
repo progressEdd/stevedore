@@ -182,10 +182,17 @@ function renderElements(elements, rctx, slide, off = null) {
     while (j < elements.length && elements[j].groupId === el.groupId) j++;
     const run = elements.slice(i, j);
     const bx = off?.x ?? 0, by = off?.y ?? 0;
-    const x = Math.min(...run.map(e => e.geom?.x ?? 0)) - bx;
-    const y = Math.min(...run.map(e => e.geom?.y ?? 0)) - by;
-    const w = Math.max(...run.map(e => (e.geom?.x ?? 0) + (e.geom?.w ?? 0))) - x - bx;
-    const h = Math.max(...run.map(e => (e.geom?.y ?? 0) + (e.geom?.h ?? 0))) - y - by;
+    // (05-03) the wrapper carries the GROUP's mapped rect (el.groupRect,
+    // stamped by groupElements) — rotation pivots on the group's center per
+    // OOXML semantics, not on the children's bounding box (children not
+    // filling the group box pivoted tens of px off). Children can overflow
+    // the wrapper (no overflow clipping); the bbox fallback covers elements
+    // that predate groupRect (none today).
+    const gr = el.groupRect ?? null;
+    const x = (gr ? gr.x : Math.min(...run.map(e => e.geom?.x ?? 0))) - bx;
+    const y = (gr ? gr.y : Math.min(...run.map(e => e.geom?.y ?? 0))) - by;
+    const w = gr ? gr.w : Math.max(...run.map(e => (e.geom?.x ?? 0) + (e.geom?.w ?? 0))) - x - bx;
+    const h = gr ? gr.h : Math.max(...run.map(e => (e.geom?.y ?? 0) + (e.geom?.h ?? 0))) - y - by;
     out.push(`  <div class="pp-group" style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotate(${el.groupRot / 60000}deg);transform-origin:center">` +
       `\n${run.map(e => elementBox(e, rctx, slide, { x: x + bx, y: y + by })).join('\n')}\n  </div>`);
     i = j;

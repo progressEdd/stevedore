@@ -7,6 +7,10 @@ import { parseXml } from '../src/util/xml.js';
 import { PRESETS } from '../src/geometry/presets.js';
 import { shapePath } from '../src/geometry/geometry.js';
 import { Diagnostics } from '../src/pptx/context.js';
+import { convert } from '../src/index.js';
+import { buildDeck } from './lib/deck.mjs';
+
+const render = (spec) => convert(buildDeck(spec));
 
 const spPr = (xml) => parseXml(`<a:spPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${xml}</a:spPr>`);
 const run = (xml, w, h) => shapePath(spPr(xml), { diag: new Diagnostics() }, { w, h });
@@ -108,4 +112,21 @@ test('PRESETS exposure: representative keys exist', () => {
     'smileyFace', 'heart', 'lightningBolt', 'sun', 'moon', 'cloud', 'blockArc']) {
     assert.ok(PRESETS[key], key);
   }
+});
+
+// (05-03, decision 10) bentConnector3 — the known census instance
+test('bentConnector3 renders the elbow route (H→V→H), adj1 splitting the horizontal runs', () => {
+  const { html, diagnostics } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        text: 'elbow', geom: 'bentConnector3',
+        x: 0, y: 0, cx: 228600, cy: 2876425,      // 24×302 px — the deck's slide-6 elbow box
+        line: { w: 19050, color: '000000' },
+      }],
+    }],
+  });
+  assert.ok(html.includes('M0,0 L12,0 L12,302 L24,302'), 'the 3-segment elbow path (adj1 default 50000 → x1 = 12)');
+  assert.equal(diagnostics.items.filter(d => /geometry preset bentConnector3 approximated/.test(d.msg)).length, 0,
+    'a real preset now — no approx diagnostic');
 });

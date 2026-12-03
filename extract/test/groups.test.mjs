@@ -85,3 +85,21 @@ test('nested groups still compose exactly (step list matches the old composed af
     'grandchild maps through both steps: 60,60 / 10×10');
   assert.ok(!html.includes('class="pp-group"'), 'non-rotated groups emit no wrapper');
 });
+
+test('rotated group: wrapper uses the group rect; children offset inside it (SC4)', () => {
+  // group rect (100,100) 200×80 px, rotated 45°; child at (120,120) 100×50 px
+  // (identity child space) — the child box must render at 20,20 inside the
+  // wrapper (absolute paint position 120,120, unchanged by wrapping)
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      rels: [],
+      shapes: grp(25, [952500, 952500], [1905000, 762000], [952500, 952500], [1905000, 762000], ' rot="2700000"',
+        leaf(1143000, 1143000, 952500, 476250, 'r')),
+    }],
+  });
+  assert.ok(html.includes('left:100px;top:100px;width:200px;height:80px;transform:rotate(45deg)'),
+    'the wrapper IS the group rect, rotating about the group center');
+  assert.ok(html.includes('left:20px;top:20px;width:100px;height:50px'),
+    'the child offsets by the wrapper origin (paints at 120,120 as authored)');
+});

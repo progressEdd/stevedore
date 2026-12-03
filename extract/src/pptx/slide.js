@@ -33,11 +33,13 @@ function chooseAlternate(ac) {
   return ac.find('mc:Fallback') ?? null;
 }
 
-function geomOf(node, xfrmPath, ctx) {
+function geomOf(node, xfrmPath, ctx, ph = null) {
   const xfrm = node.path(xfrmPath);
   if (!xfrm) {
-    // PowerPoint tolerates shapes without xfrm; so do we
-    ctx.diag.add('missing', 'shape without xfrm', ctx.slideIndex);
+    // PowerPoint tolerates shapes without xfrm; so do we — (05-02) a
+    // slide-layer placeholder defers to the inheritance pass in
+    // buildSlide, which fires this diagnostic only when nothing resolves
+    if (!ph) ctx.diag.add('missing', 'shape without xfrm', ctx.slideIndex);
     return { x: 0, y: 0, w: 0, h: 0, rot: 0 };
   }
   const off = xfrm.find('a:off');
@@ -170,7 +172,7 @@ function shapeElement(node, layer, ctx, kind, tf, relsPart = ctx.partName) {
     id: cnvPr ? cnvPr.int('id', 0) : 0,
     name: cnvPr ? cnvPr.attr('name', '') : '',
     ph: phNode ? { type: phNode.attr('type', 'body'), idx: phNode.attr('idx', '') } : null,
-    geom: geomOf(node, 'p:spPr/a:xfrm', ctx),
+    geom: geomOf(node, 'p:spPr/a:xfrm', ctx, layer === 'slide' ? phNode : null),
     text: textOfBody(node),
     image,
     relsPart, // (04-01) the part whose rels own this element's rIds (the layer's own part for master/layout walks)
@@ -295,6 +297,78 @@ function buildElement(node, layer, ctx, tf = null, relsPart = ctx.partName) {
   }
 }
 
+// (05-02, decision 9) the geometry-layer placeholder matcher: exact
+// (type, idx) match first, then type-only fallback — idx normalized
+// (4294967295 / absent = no idx, PowerPoint's "no idx" sentinel). Distinct
+// from text.js's matchPlaceholder (type-first): the text phChain keeps its
+// own rule and its own tests; geometry needs the exact-first order — this
+// deck's chain is slide ftr/sldNum idx 12/13 → layout idx 12/13 (exact,
+// empty spPr) → master idx 3/4 (type-only match carrying the xfrm).
+function matchGeomPlaceholder(spTree, ph) {
+  if (!spTree || !ph) return null;
+  const norm = (v) => (v === undefined || v === null || v === '' || v === '4294967295') ? '' : String(v);
+  const wantIdx = norm(ph.idx);
+  const sameType = [];
+  for (const sp of spTree.children) {
+    if (!sp.name.startsWith('p:')) continue;
+    const phNode = sp.children.find(c => c.name.startsWith('p:nv'))?.path('p:nvPr/p:ph') ?? null;
+    if (!phNode) continue;
+    if (phNode.attr('type', 'body') !== ph.type) continue;
+    sameType.push(sp);
+    if (wantIdx !== '' && norm(phNode.attr('idx', '')) === wantIdx) return sp; // exact (type, idx)
+  }
+  return sameType[0] ?? null; // type-only fallback: first same-type ph in doc order
+}
+
+// (05-02, decisions 1+9) placeholder geometry inheritance — slide → layout
+// → master, per-property: a:off, a:ext and @rot each inherit from the first
+// layer's matching ph that provides them (a partial xfrm inherits its
+// missing children, per ECMA-376). Footer-class types take the SAME chain —
+// no built-in defaults (decision 9's flip): "Page N" lands at the master's
+// sldNum rect (48, 678.3) and the footer text at the master's ftr rect
+// (158.5, 678.3) — the deck's authored layout. The ground-truth PDF's own
+// footer-band placement (text ≈48, bare number bottom-right) is expected
+// drift, signed off at review (decision 6), not a target. The under-layer
+// ph NODES are never emitted (the walkLayer filter stays) — only the
+// resolved rect is copied onto the slide's own element, reproducing the
+// pre-#104 placement without the phantom copies. The chain is metadata,
+// not paint: layout/master ph's are consulted even when showMasterSp hides
+// their shapes. Inherited rot rides geom.rot (elementBox already emits
+// transform:rotate from it); inherited flipH/flipV are NOT copied
+// (geometrySvg reads the shape's own xfrm for flips; nothing in any known
+// deck exercises inherited flips). Placeholders are top-level slide shapes
+// in real decks — a ph inside a group is degenerate; the pass processes
+// slide-layer ph's uniformly, matching the walk's own layer tagging.
+function inheritPlaceholderGeometry(elements, ctx, layoutRoot, masterRoot) {
+  const spTreeOf = (root) => root?.path('p:cSld/p:spTree') ?? null;
+  const trees = [spTreeOf(layoutRoot), spTreeOf(masterRoot)];
+  for (const el of elements) {
+    if (el.layer !== 'slide' || !el.ph) continue;
+    if (el.node?.path('p:spPr/a:xfrm')) continue; // own geometry — nothing to inherit
+    const ph = { ...el.ph, idx: el.ph.idx === '4294967295' ? '' : el.ph.idx }; // UINT32_MAX = "no idx"
+    const xfrms = trees.map(t => matchGeomPlaceholder(t, ph)?.path('p:spPr/a:xfrm') ?? null);
+    const firstOf = (name) => {
+      for (const x of xfrms) { const c = x?.find(name) ?? null; if (c) return c; }
+      return null;
+    };
+    const off = firstOf('a:off');
+    const ext = firstOf('a:ext');
+    let rotXfrm = null;
+    for (const x of xfrms) if (x && x.attrs.rot !== undefined) { rotXfrm = x; break; }
+    if (!off && !ext && !rotXfrm) {
+      ctx.diag.add('missing', 'placeholder geometry unresolvable (no xfrm on shape, layout, or master)', ctx.slideIndex);
+      continue;
+    }
+    el.geom = {
+      x: off ? px(off.int('x', 0)) : el.geom.x,
+      y: off ? px(off.int('y', 0)) : el.geom.y,
+      w: ext ? px(ext.int('cx', 0)) : el.geom.w,
+      h: ext ? px(ext.int('cy', 0)) : el.geom.h,
+      rot: rotXfrm ? rotXfrm.num('rot', 0) : el.geom.rot,
+    };
+  }
+}
+
 // walkSpTree(spTreeNode, ctx, layer) — the one element walker (01-05: shared
 // with the SmartArt pre-rendered-drawing path). Iterates an spTree's child
 // elements through the per-element dispatch above; ctx.partName decides
@@ -372,6 +446,7 @@ export function buildSlide(sldRoot, ctx) {
     if (layoutRoot) elements.push(...walkLayer(layoutRoot, 'layout', layoutName));
   }
   elements.push(...walkSpTree(sldRoot.path('p:cSld/p:spTree'), ctx, 'slide', ctx.partName));
+  inheritPlaceholderGeometry(elements, ctx, layoutRoot, masterRoot);
 
   // chain inputs for the 01-04 text engine: the resolved layout/master roots
   // (already parsed, cached in the package) + presentation p:defaultTextStyle

@@ -277,3 +277,31 @@ test('a ph whose whole chain is empty keeps a missing diagnostic', () => {
   assert.ok(html.includes('left:0px;top:0px'));
   assert.ok(diagnostics.items.some(d => /geometry unresolvable/.test(d.msg)));
 });
+
+test('the deck sldNum chain: "Page N" (authored content) at the master rect — pre-#104 placement, zero duplicate copies', () => {
+  const { html } = render({
+    masters: [{
+      shapes: inhSp(4, 'Slide Number Placeholder 4', '<p:ph type="sldNum" idx="4"/>',
+        { xfrm: inhXfrm(457200, 6457950, 857250, 171450), text: 'Master sldNum prompt' }), // the master sldNum rect: 48, 678, 90×18 px
+    }],
+    layouts: [{
+      shapes: inhSp(13, 'Slide Number Placeholder 13', '<p:ph type="sldNum" idx="13"/>', { text: 'Layout sldNum prompt' }), // empty spPr — no xfrm
+    }],
+    slides: [
+      { texts: [{ text: 'One', title: true }] },
+      {
+        shapes: `<p:sp><p:nvSpPr><p:cNvPr id="9" name="Slide Number 13"/><p:cNvSpPr txBox="1"/>` +
+          `<p:nvPr><p:ph type="sldNum" sz="quarter" idx="13"/></p:nvPr></p:nvSpPr><p:spPr/>` +
+          `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>Page </a:t></a:r>` +
+          `<a:fld id="{3C3BF2AC-BA61-4360-8A5C-54733A427FAD}" type="slidenum"><a:rPr lang="en-US" dirty="0"/><a:t>2</a:t></a:fld>` +
+          `</a:p></p:txBody></p:sp>`,
+      },
+    ],
+  });
+  assert.ok(html.includes('left:48px;top:678px'), 'the master sldNum rect (48, 678) — decision 9 pure inheritance');
+  assert.ok(html.includes('Page 2'), 'authored content: the "Page " literal + the live slidenum field (slideIndex 2)');
+  assert.equal((html.match(/Page 2/g) ?? []).length, 1, 'exactly one copy — the pre-#104 phantom duplicates stay gone');
+  assert.ok(!html.includes('left:0px;top:0px'), 'no (0,0) junk copies');
+  assert.ok(!html.includes('Master sldNum prompt') && !html.includes('Layout sldNum prompt'),
+    'under-layer prompt text never renders');
+});

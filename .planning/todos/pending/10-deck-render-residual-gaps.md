@@ -1,7 +1,7 @@
 ---
 name: deck-render-residual-gaps
 captured: 2026-12-03
-what: "the render-fidelity gaps left after phase 05's layout fixes, found by the review-time manual gate (pixel forensics + direct visual inspection of generated-vs-reference pairs): gradient-stroked zero-extent geometry paints nothing (title/footer rules, page-8 vertical line — one root cause), the footer rule's emitted extent is 140px wider than the PDF's, centered/anchored text sits ~8-9px lower than PowerPoint's render, the master-logo custGeom shapes collapse to invisible specks on every content page, prstDash ratios are emitted as raw pixels instead of ×stroke-width, and the roundRect default-adj path renders 2-corner with default radius instead of the authored stadium"
+what: "the render-fidelity gaps left after phase 05's layout fixes, found by the review-time manual gate (pixel forensics + direct visual inspection of generated-vs-reference pairs): gradient-stroked zero-extent geometry paints nothing (title/footer rules, page-8 vertical line — one root cause), the footer rule's emitted extent is 140px wider than the PDF's, centered/anchored text sits ~8-9px lower than PowerPoint's render, the master-logo custGeom shapes collapse to invisible specks on every content page, prstDash ratios are emitted as raw pixels instead of ×stroke-width, the roundRect default-adj path renders 2-corner with default radius instead of the authored stadium, tight single-line text boxes overflow into their neighbors under the substituted font (246 boxes deck-wide; page 14's five title/body collisions), bulleted lists inherit the browser's default ul padding (markers ~40px too far right, 30 lists deck-wide), and degenerate-extent connector brackets clip their own path (page 6's chevron bracket)"
 severity: high
 context: "Phase 05 verified PASSED (11/11 decisions, 14/14 task verifies, 0 gaps) on synthetic evidence; the $REFERENCE_DECK manual gate then ran at review (05-06-SUMMARY runbook): fresh conversion on the phase-05 branch, 26 fresh captures, image-diff re-run. Pixel scores stayed flat (mean 8.79% vs baseline 8.77% — the font-substitution floor dominates), so the gaps were localized by region/connected-component analysis of the diff images plus a minimal chromium repro that PROVED the gradient root cause. These items are the decision-6 sign-off: banked here by user direction instead of a phase-05 fix loop. Comparison artifacts are filed by phase version in the gitignored internal comparison home: deck-vs-pdf/p04/ (post-phase-04/PR-#104 baseline — conversion.html, html/, diff/), deck-vs-pdf/p05/ (post-phase-05 — conversion.html, html/, diff/, research/ with the grad-test repro), deck-vs-pdf/pdf/ (static ground truth); the analysis scripts are committed on the image-diff-net branch (their hardcoded paths predate the filing — diff/ diff-fresh/ html/ html-fresh/ — update when re-running)."
 files:
@@ -87,6 +87,45 @@ run (`deck-vs-pdf/p05/diff/` vs `pdf/`, region analysis over the 26 pages):
   emit correct 4-arc paths (the p20 stack at r=8, the badge's own 252×45 text box at
   r=22.5 = full stadium). Fix target: the avLst adj read + the default-adj branch of
   the roundRect path builder.
+- **Tight single-line text boxes overflow into their neighbors (text-metric class,
+  distinct from the wrap-overlap).** Page 14's left list is authored as
+  bold-title + indented-body *pairs*, each line its own text box (`top:205;
+  height:19`, `top:227`, `white-space:nowrap`, flex column, `font-size:16`). The
+  substituted font's ascent+descent exceed 19px, so the bold line's glyphs paint
+  y223-243 — spilling ~18px below its box and directly over the body line at
+  top:227 (the PDF keeps them disjoint at 209-219 / 231-242). Five collisions on
+  that page alone; the same mechanism paints the page-6 "Will it survive…" /
+  "Needs both pillars" and page-16 "Evidence…" collisions. Deck-wide census of the
+  fresh HTML: **246 text boxes with height < 1.35 × font-size** (86 at 23px/18.67,
+  66 at 19px/16, 27 at 26px/21.33, 19 at 29px/24) — all overflow-prone under
+  substitution. Root cause is two-fold: the renderer maps OOXML `a:lnSpc` /
+  `spcPct` onto CSS line-height (which centers glyphs *inside* a line box that is
+  already taller than the authored one) and never clamps the text block to the
+  authored box height (no `overflow` or `max-height` policy), so oversize line
+  boxes paint past the box bottom. PowerPoint instead fits the line by font metrics
+  and clips/overflows visually only when the text truly cannot fit.
+- **Bulleted lists inherit the browser's default `ul` padding (list-indent class).**
+  The stylesheet has NO rule for `ul`/`ol`/`li`, and none of the 30 `<ul>` elements
+  carry an inline reset — each list gets Chromium's default `padding-inline-start:
+  40px; margin: 1em 0` on top of the `li`'s own `padding-left:26px; text-indent:
+  -26px`. Measured: page 13's bullet marker at x99-102 vs the reference's x59-63
+  (box left:58 — the reference hangs the marker at the box edge); page 6 and page
+  14 bullets show the same ~40px shift. The stray 1em top/bottom margins also
+  feed the "text sits low" symptom on list-bearing boxes. Fix: emit `ul { margin:0;
+  padding:0 }` in the deck CSS (or inline on each `<ul>`), keeping the `li`'s own
+  hanging-indent mechanics.
+- **Degenerate-extent connector brackets clip their own path (viewport class).** The
+  page-6 chevron bracket (a thin gray connector joining the two arrows) is emitted
+  as `left:751; top:223; width:1px; height:300px` with svg `viewBox="0 0 1 300"`
+  and path `M0,0 L18,0 L18,300 L1,300` — an 18px-wide bracket drawn inside a 1px-wide
+  viewport. With `preserveAspectRatio="none"` the x-axis scale is 1:1 but the
+  viewport clips at x=1, so only a 1px sliver survives; the reference shows the full
+  bracket (vertical run at x≈766 with 18px stubs top and bottom). Same shape family
+  as gap 1's zero-extent lines (the `a:ext cx=1` connector), but a different
+  mechanism: here the stroke is solid (no gradient), and the fix is the *viewport*
+  sizing — derive the SVG width/height from the path's bounding box (plus stroke)
+  rather than from the degenerate `a:ext`, so the clamp from 05-01 becomes a
+  bbox-based viewport instead of a hard-coded 1.
 
 Accepted residual (decision 8/9 sign-offs, not new work): text-row substitution drift
 (the font floor — includes page 7's flow-band card interiors, whose fills match at
@@ -124,6 +163,16 @@ Not stated; diagnosis implies, per class:
    radius, and fix the default-adj path branch to emit all four arcs; fixture for
    both the stadium case (adj 50%) and the default case (adj absent → 16.67%, four
    rounded corners).
+7. **Tight-box overflow**: fit line boxes by font metrics (not CSS line-height alone)
+   and clamp the text block to the authored box (`overflow:hidden` on the `.pp-text`
+   wrapper, or a metrics-based line-height that keeps ascent+descent inside the
+   authored height); fixture: a 19px-tall box at 16px font must paint its glyphs
+   within 19px under a wide/tall substituted font (pixel gate via the exporter).
+8. **List padding**: add `ul, ol { margin:0; padding:0 }` to the deck stylesheet;
+   fixture asserting a bullet marker's x equals the box's left edge.
+9. **Connector viewport**: derive the SVG viewport from the path bbox + stroke width
+   (not from the degenerate `a:ext`); fixture: a 1px-wide connector whose path spans
+   18px must emit a viewport that contains the whole path.
 
 Verify with the phase-04/05 pattern: committed synthetic fixtures per class plus the
 `$REFERENCE_DECK` manual gate; expected diff movement ≈ −0.9%/page (rules), −140 px
@@ -156,11 +205,22 @@ Verify with the phase-04/05 pattern: committed synthetic fixtures per class plus
   the PDF introduced by the phase (05-04's natural line-height), mechanism per the
   block-centering analysis above.
 - Direct visual inspection of generated-vs-reference pairs (p05/html/NN.png vs
-  pdf/page-NN.png, read as images): pages 1, 9, 16, 20, 21 — title slide near-identical
-  (gradient frame paints; diff blob = stroke AA/gradient distribution); page 9/15/18
-  badge pill square vs stadium; page 16 concentric diagram correct with ~6px offsets
-  + the Evidence-card title/body overlap; page 20 stack offsets + dotted-vs-dashed
-  trust boundary + missing EY logo; page 21 cards correct, Friday accent bars missing.
+  pdf/page-NN.png, read as images): pages 1, 6, 7, 8, 9, 13, 14, 16, 20, 21 — title
+  slide near-identical (gradient frame paints; diff blob = stroke AA/gradient
+  distribution); page 9/15/18 badge pill square vs stadium; page 6 missing chevron
+  bracket + "Will it survive…"/"Needs both pillars" overlap; page 7 structurally
+  identical (flow band, chevrons, cards, down-arrow all match) apart from known
+  classes; page 8 red-box text confirmed centered in both (false alarm); page 13
+  bullet markers ~40px right of the reference; page 14 five bold-title/body-line
+  collisions (19px boxes, glyphs painted y223-243); page 16 concentric diagram
+  correct with ~6px offsets + the Evidence-card title/body overlap; page 20 stack
+  offsets + dotted-vs-dashed trust boundary + missing EY logo; page 21 cards
+  correct, Friday accent bars missing.
+- Overflow census (fresh HTML): 246 text boxes with height < 1.35 × font-size — the
+  substituted-font overflow class; glyph-row scan on page 14's "Written conventions"
+  box: ours y223-243 (box top:205 h:19) vs PDF 209-219 — spills 18px onto the next
+  box. Bullet-marker scan: page 13 ours x99-102 vs PDF x59-63 (box left:58); the
+  stylesheet has zero `ul`/`ol`/`li` rules and 0 of 30 `<ul>` carry an inline reset.
   The remaining unclassified diff bands (13/22/23/24 full-width rows, 18/25 blocks,
   4's web, 12's pair) classify as minor-offset + inner-text floor: painted counts
   within 1-2%, solid-row counts within 1 row — no missing structure.

@@ -15,7 +15,7 @@ Pruned at ship of phase 05-layout-fidelity — 5 phases archived (cadence 5; `ar
 | 02-roundtrip-fidelity | 2026-11-24 | d9b0af4 | ea2ed84 — Merge pull request #67 from progressEdd/agent/02-roundtrip-fidelity/stevedore |
 | 03-master-capabilities | 2026-11-25 | 5c5580f | 8f6687a — Merge pull request #84 from progressEdd/agent/03-master-capabilities/master |
 | 04-conversion-fidelity | 2026-12-02 | ed91c88 | 58f32d3 — Merge pull request #104 from progressEdd/agent/04-conversion-fidelity/master |
-| 05-layout-fidelity | 2026-12-03 | 050d139 | not resolvable from git history (landed via PR #124 — open at archive time; the image-diff track via PR #123) |
+| 05-layout-fidelity | 2026-12-03 | 050d139 | f2dc17c — Merge pull request #124 from progressEdd/agent/05-layout-fidelity/master (the image-diff track via PR #123 → image-diff-net @ d126341) |
 
 Journey (phases 01–05): a pptx→html extraction engine of our own (01) · the LAND.E round-trip made visually faithful with per-slide PNG export (02) · the capability-folder restructure with multi-format render (03) · the two-engine export with the extract defect fixes (04) · the layout-geometry fidelity layer — placeholder inheritance, decoration shapes, rotated text, grouped offsets (05). Carried forward as todos: 09 (`p:style` theme-reference fills), 10 (the review-time render residuals — nine gap classes).
 

@@ -1,11 +1,13 @@
 ---
 name: deck-render-residual-gaps
 captured: 2026-12-03
-what: "the render-fidelity gaps left after phase 05's layout fixes, found by the review-time manual gate: gradient-stroked zero-extent geometry paints nothing (title-underline rules, footer rules, page-8 vertical line — one root cause), the footer rule's emitted extent is 140px wider than the PDF's, and centered/anchored text sits ~8-9px lower than PowerPoint's render"
+what: "the render-fidelity gaps left after phase 05's layout fixes, found by the review-time manual gate (pixel forensics + direct visual inspection of generated-vs-reference pairs): gradient-stroked zero-extent geometry paints nothing (title/footer rules, page-8 vertical line — one root cause), the footer rule's emitted extent is 140px wider than the PDF's, centered/anchored text sits ~8-9px lower than PowerPoint's render, the master-logo custGeom shapes collapse to invisible specks on every content page, prstDash ratios are emitted as raw pixels instead of ×stroke-width, and the roundRect default-adj path renders 2-corner with default radius instead of the authored stadium"
 severity: high
 context: "Phase 05 verified PASSED (11/11 decisions, 14/14 task verifies, 0 gaps) on synthetic evidence; the $REFERENCE_DECK manual gate then ran at review (05-06-SUMMARY runbook): fresh conversion on the phase-05 branch, 26 fresh captures, image-diff re-run. Pixel scores stayed flat (mean 8.79% vs baseline 8.77% — the font-substitution floor dominates), so the gaps were localized by region/connected-component analysis of the diff images plus a minimal chromium repro that PROVED the gradient root cause. These items are the decision-6 sign-off: banked here by user direction instead of a phase-05 fix loop. Comparison artifacts are filed by phase version in the gitignored internal comparison home: deck-vs-pdf/p04/ (post-phase-04/PR-#104 baseline — conversion.html, html/, diff/), deck-vs-pdf/p05/ (post-phase-05 — conversion.html, html/, diff/, research/ with the grad-test repro), deck-vs-pdf/pdf/ (static ground truth); the analysis scripts are committed on the image-diff-net branch (their hardcoded paths predate the filing — diff/ diff-fresh/ html/ html-fresh/ — update when re-running)."
 files:
   - extract/src/render/shape.js
+  - extract/src/geometry/presets.js
+  - extract/src/pptx/slide.js
   - extract/src/pptx/fill.js
   - extract/src/render/text.js
   - extract/test/render-shape.test.mjs
@@ -39,6 +41,8 @@ run (`deck-vs-pdf/p05/diff/` vs `pdf/`, region analysis over the 26 pages):
     markup (viewBox, path, stroke attributes), never painted pixels — that is the
     escape path this class took.
   - Recovery: ~8300 px/page across the 26 pages (≈ 0.9% each) plus page 8's 2414.
+  - More instances from the visual pass: the per-card "Friday:" gradient accent bars
+    (page 21, three per page) and page 6's 25×302 vertical strip.
 - **Footer-rule extent mismatch.** Ours emits `width:1280` (left:0) where the PDF
   paints 1140 wide — 140 px of residual red at the right end even once the gradient
   paints. (The title rule's 1230 matches exactly, so this is specific to the footer
@@ -50,6 +54,39 @@ run (`deck-vs-pdf/p05/diff/` vs `pdf/`, region analysis over the 26 pages):
   text *block* by font ascent/descent + `lnSpc`; 05-04's `NATURAL_LINE = 1.2` improved
   multi-line body spacing but pushed single-/few-line anchored text down ~8-9 px.
   Affects every titled page (~2-3k px/page of the y58-100 band growth).
+  Worse sibling (same class, new from the visual pass): when a substituted font runs
+  wider and a fixed-height card title wraps, the wrapped line **overlaps the body
+  text** (page 16, "Evidence — stakeholder input needed" card) — fixed blocks don't
+  reflow; the reference keeps title and body disjoint.
+- **Master-logo custGeom shapes collapse to invisible specks (SC1 miss on the real
+  deck).** The interior-page EY logo is three master-layer custGeom shapes — yellow
+  wedge (36×13) + "E" (15×18) + "Y" (18×18) — emitted at the correct positions with
+  the correct fill (#ffe600) but with collapsed paths: `M0.02,0 L0,0.01 L0.02,0 Z`
+  for a shape that must fill 36×13. Root cause: the custGeom path coordinate space —
+  `<a:path w="" h="">` declares its own guide-scale units, and the walker/renderer
+  treats raw point coordinates at face value (or scales by the wrong denominator),
+  collapsing any custGeom whose path units ≠ its pixel extent. The title slide's big
+  logo (an image + text, not custGeom) renders fine, and the \$REFERENCE_DECK greps
+  never caught it: `LOGO-PRESENT` tested "a jpeg exists anywhere in the HTML" (the
+  title-slide background) — not "the master logo paints on content pages". Reference
+  shows the logo on every content page (x≈1140-1235, y≈645-705); ours paints nothing
+  there. Phase-05 roadmap SC1 says "logo present" — this is the residual half of SC1.
+- **prstDash presets emit raw ratios as pixels.** The trust-boundary vertical line
+  (page 20: `left:353;top:179;height:322`) emits
+  `stroke="#ff736a" stroke-width="3" stroke-dasharray="4,3"` — the OOXML `dash`
+  preset's 4-on/3-off ratios are unit-less (multiples of line width), so the correct
+  CSS is `stroke-dasharray="12,9"` (4×3px, 3×3px). Ours renders ~4px dots where the
+  reference shows ~12px dashes. Same class likely behind page 6's vertical strip and
+  any other dashed/dotted authored line.
+- **roundRect with default adjustment renders a 2-corner, default-radius path.** The
+  top-right badge pill (pages 9, 15, 18 — authored 71×286, `rotate(270deg)`,
+  adj = 50% → stadium in the reference) emits r = 11.83 = 71 × 16.67% (the spec
+  DEFAULT — the authored adj was not applied) and a path that rounds only the
+  start/end corners (`M11.83,0 H59.17 A…71,11.83 V286 H0 V11.83 A…Z` — bottom edge
+  `V286 H0` is square). Control group proves the split: roundRects with explicit adj
+  emit correct 4-arc paths (the p20 stack at r=8, the badge's own 252×45 text box at
+  r=22.5 = full stadium). Fix target: the avLst adj read + the default-adj branch of
+  the roundRect path builder.
 
 Accepted residual (decision 8/9 sign-offs, not new work): text-row substitution drift
 (the font floor — includes page 7's flow-band card interiors, whose fills match at
@@ -72,6 +109,21 @@ Not stated; diagnosis implies, per class:
 3. **Anchored text**: place anchored text blocks by PowerPoint metrics (ascent/descent
    + `lnSpc`) rather than CSS line-height centering — or compensate half-leading per
    anchor; fixture asserting glyph-row placement of a centered single-line title.
+   Cover the wrap-overlap sibling: when a title wraps in a fixed-height block, the
+   body must start below the last title line (assert disjoint boxes).
+4. **custGeom path scaling**: normalize each `<a:path>`'s point coordinates from its
+   declared `w`/`h` space into the shape's pixel extent before emitting; fixture with
+   a custGeom whose path units ≠ pixel extent (the master-logo wedge is the real-deck
+   instance) asserting the emitted path fills the shape box; the manual-gate check
+   becomes: the logo region paints non-background pixels on a content page (not a
+   grep for a jpeg anywhere).
+5. **prstDash scaling**: convert dash presets to CSS by multiplying the preset ratios
+   by the stroke width (`dash` → `4×sw,3×sw`); fixture asserting `stroke-dasharray
+   ="12,9"` for a width-3 dashed line.
+6. **roundRect adj**: read `avLst` adjustments (all formula forms) into the corner
+   radius, and fix the default-adj path branch to emit all four arcs; fixture for
+   both the stadium case (adj 50%) and the default case (adj absent → 16.67%, four
+   rounded corners).
 
 Verify with the phase-04/05 pattern: committed synthetic fixtures per class plus the
 `$REFERENCE_DECK` manual gate; expected diff movement ≈ −0.9%/page (rules), −140 px
@@ -103,5 +155,19 @@ Verify with the phase-04/05 pattern: committed synthetic fixtures per class plus
 - Title glyph rows: base y64-80 ≈ pdf y65-80; fresh y73-89 — the only regression vs
   the PDF introduced by the phase (05-04's natural line-height), mechanism per the
   block-centering analysis above.
+- Direct visual inspection of generated-vs-reference pairs (p05/html/NN.png vs
+  pdf/page-NN.png, read as images): pages 1, 9, 16, 20, 21 — title slide near-identical
+  (gradient frame paints; diff blob = stroke AA/gradient distribution); page 9/15/18
+  badge pill square vs stadium; page 16 concentric diagram correct with ~6px offsets
+  + the Evidence-card title/body overlap; page 20 stack offsets + dotted-vs-dashed
+  trust boundary + missing EY logo; page 21 cards correct, Friday accent bars missing.
+  The remaining unclassified diff bands (13/22/23/24 full-width rows, 18/25 blocks,
+  4's web, 12's pair) classify as minor-offset + inner-text floor: painted counts
+  within 1-2%, solid-row counts within 1 row — no missing structure.
+- Markup evidence (p05/conversion.html): badge pill path `M11.83,0 …V286 H0 V11.83…`
+  (2 arcs, default radius) vs the correct 4-arc stadium on its own 252×45 text box;
+  logo custGeom paths `M0.02,0 L0,0.01 L0.02,0 Z` (36×13 wedge); trust line
+  `stroke-dasharray="4,3"` at `stroke-width="3"`.
 - The 05-03 preset census ran clean on the deck (zero approximated presets) — no
-  preset-class gaps remain.
+  preset-class gaps remain (custGeom scaling and prstDash are path/line-style
+  fidelity, not missing presets).

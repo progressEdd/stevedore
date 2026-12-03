@@ -137,3 +137,39 @@ test('slide without background keeps rendering; no diagnostics flood', () => {
   assert.equal(diagnostics.items.filter(d => d.kind !== 'missing').length, 0,
     `unexpected diagnostics: ${diagnostics.format()}`);
 });
+
+// (05-01) zero-extent connectors: a:ext with cx=0 or cy=0 — the reference
+// deck's rules. The shape was emitted at the right position with the right
+// stroke; only the degenerate viewBox killed the paint (SVG 1.1 §7.7).
+test('horizontal zero-extent connector (cy=0) paints: viewBox clamped, line path real', () => {
+  const { html, diagnostics } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        text: 'rule', geom: 'line',
+        x: 2560325, y: 943613, cx: 11715732, cy: 0,   // 269, 99, 1230, 0 px
+        line: { w: 19050, color: '7030A0' },
+      }],
+    }],
+  });
+  assert.ok(html.includes('viewBox="0 0 1230 1"'), 'clamped viewBox — never a zero dimension');
+  assert.ok(!html.includes('viewBox="0 0 1230 0"'), 'the degenerate form is gone');
+  assert.ok(html.includes('M0,0 L1230,0'), 'line preset path on the real axis');
+  assert.ok(/stroke="#7030a0"/.test(html), 'the rule stroke survives');
+  assert.equal(diagnostics.hasErrors, false);
+});
+
+test('vertical zero-extent connector (cx=0) paints with a clamped viewBox', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        text: 'vrule', geom: 'line',
+        x: 2560325, y: 2560325, cx: 0, cy: 2876425,   // 269, 269, 0, 302 px
+        line: { w: 19050, color: 'FFC000' },
+      }],
+    }],
+  });
+  assert.ok(html.includes('viewBox="0 0 1 302"'), 'width clamped to 1');
+  assert.ok(html.includes('M0,302 L0,0'), 'vertical line path');
+});

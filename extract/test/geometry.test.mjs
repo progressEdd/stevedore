@@ -160,3 +160,19 @@ test('custGeom with empty path w/h renders raw coordinates (the bracket class)',
   assert.equal(out.path, 'M0,0 L18,0 L18,300 L1,300'); // raw EMU→px — unchanged
   assert.equal(out.approximated, false);
 });
+
+// (06-04) the badge class: round2SameRect reads adj1/adj2 — the authored
+// stadium (4 arcs at r = ss/2) on the deck's badge configuration.
+test('round2SameRect adj1=50000 + adj2=100000 -> the 4-arc stadium (the badge)', () => {
+  const out = run('<a:prstGeom prst="round2SameRect"><a:avLst>' +
+    '<a:gd name="adj1" fmla="val 50000"/><a:gd name="adj2" fmla="val 100000"/>' +
+    '</a:avLst></a:prstGeom>', 71, 286);
+  assert.equal((out.path.match(/A/g) ?? []).length, 4, 'four corners: ' + out.path);
+  assert.ok(/A35\.5,35\.5 /.test(out.path), 'authored radius 35.5 = ss/2: ' + out.path);
+  assert.ok(out.path.startsWith('M35.5,0'), 'stadium opening: ' + out.path);
+});
+
+test('round2SameRect default stays the 2-corner same-side shape (radius now named adj1)', () => {
+  const out = run('<a:prstGeom prst="round2SameRect"><a:avLst/></a:prstGeom>', 71, 286);
+  assert.equal((out.path.match(/A/g) ?? []).length, 2, 'two corners at the default 16.67%: ' + out.path);
+});

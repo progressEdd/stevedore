@@ -142,8 +142,19 @@ export const PRESETS = {
     const r = Math.min(ss(w, h) * (adj / 100000), ss(w, h) / 2);
     return `M${n(r)},0 H${n(w)} V${n(h)} H0 V${n(r)} A${n(r)},${n(r)} 0 0 1 ${n(r)},0 Z`;
   },
-  round2SameRect: ({ w, h, adj = 16667 }) => {
-    const r = Math.min(ss(w, h) * (adj / 100000), ss(w, h) / 2);
+  // (06-04) round2SameRect reads its SPEC adjustment names — adj1 is the
+  // corner radius, adj2 selects the corner set (0/absent = the top pair,
+  // 50000 = the bottom pair, 100000 = all four corners). The deck's badge
+  // pills (authored adj1=50000 per the task-1 unpack) emitted the default
+  // 16.67% radius before — the builder read `adj`, the authored `adj1`
+  // never arrived, and the reference renders the authored stadium.
+  round2SameRect: ({ w, h, adj1 = 16667, adj2 = 0 }) => {
+    const r = Math.min(ss(w, h) * (adj1 / 100000), ss(w, h) / 2);
+    if (adj2 >= 100000) return roundRectPath(w, h, r); // all four corners — the stadium
+    if (adj2 >= 50000) { // the bottom pair — top corners stay square
+      return `M0,0 H${n(w)} V${n(h - r)} A${n(r)},${n(r)} 0 0 1 ${n(w - r)},${n(h)} H${n(r)}` +
+        ` A${n(r)},${n(r)} 0 0 1 0,${n(h - r)} Z`;
+    }
     return `M${n(r)},0 H${n(w - r)} A${n(r)},${n(r)} 0 0 1 ${n(w)},${n(r)} V${n(h)} H0 V${n(r)}` +
       ` A${n(r)},${n(r)} 0 0 1 ${n(r)},0 Z`;
   },

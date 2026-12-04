@@ -339,3 +339,76 @@ test('wordArtVert now stacks upright (writing-mode + text-orientation) with an a
   assert.ok(html.includes('writing-mode:vertical-rl'), 'vertical writing mode');
   assert.ok(diagnostics.items.some(d => d.kind === 'approx' && /wordArtVert/.test(d.msg)), 'still honestly approximated');
 });
+
+// ---- (06-03) text-placement classes ----------------------------------------
+
+// (06-03) anchored text: the .pp-text container gets a definite height
+// (justify-content becomes real), paragraphs declare their largest run's
+// font-size (strut normalization), and anchored boxes carry the
+// half-leading nudge.
+test('anchored ctr box: height:100%, paragraph font-size, half-leading nudge', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        // (deviation: sz 2400 — the converter reads a:sz in hundredths-pt, so
+        // 32px runs carry sz="2400"; the plan's 3200 emits 42.67px)
+        text: 'Centered title', sz: 2400, x: 952500, y: 952500, cx: 3810000, cy: 781050,
+        bodyPrAttrs: 'anchor="ctr"',
+        paragraphs: [{ pPr: '<a:pPr><a:lnSpc><a:spcPct val="100000"/></a:lnSpc></a:pPr>', runs: [{ t: 'Centered title', sz: 2400 }] }],
+      }],
+    }],
+  });
+  assert.ok(/class="pp-text" style="[^"]*height:100%/.test(html), 'definite height — the anchor distributes');
+  assert.ok(/<p style="margin:0;font-size:32px;/.test(html), 'paragraph font-size = the run size (strut)');
+  // lh = 1.2×32 = 38.4; half = (38.4 − 1.0×32)/2 = 3.2 → up 3.2px
+  assert.ok(/class="pp-text" style="[^"]*position:relative;top:-3\.2px/.test(html), 'half-leading nudge (ctr lifts)');
+  assert.ok(html.includes('line-height:1.2'), 'unitless line-height from spcPct');
+});
+
+test('tight box: capped line-height + overflow clamp', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        // (deviation: sz 1200 — 16px runs carry sz="1200"; the plan's 1600 emits 21.33px)
+        text: 'Bold title', sz: 1200, b: true, x: 952500, y: 2857500, cx: 3810000, cy: 180975,
+        bodyPrAttrs: 'wrap="none"',
+        paragraphs: [{ pPr: '<a:pPr><a:lnSpc><a:spcPct val="100000"/></a:lnSpc></a:pPr>', runs: [{ t: 'Bold title', sz: 1200, b: true }] }],
+      }],
+    }],
+  });
+  // 19px box < 1.35×16 = 21.6 → tight; 1.2×16 = 19.2 > 19 → cap at 19
+  assert.ok(/class="pp-text" style="[^"]*overflow:hidden/.test(html), 'the clamp');
+  assert.ok(html.includes('line-height:19px'), 'line-height capped to the authored box height');
+});
+
+test('run-less paragraphs keep the bare margin style (blank lines byte-stable)', () => {
+  // (deviation: runs:[] — buildDeck turns text:'' into ONE empty-text run;
+  // the run-less <br> path needs an explicit empty runs array, as in the
+  // pre-existing blank-line fixture)
+  const { html } = render({ masters: [{}], slides: [{ texts: [{ paragraphs: [{ pPr: '', runs: [] }] }] }] });
+  assert.ok(html.includes('<p style="margin:0"><br></p>'), 'no font-size on run-less paragraphs');
+});
+
+// (06-03) the ul reset: the li's own hanging-indent mechanics (marL /
+// indent → padding-left + text-indent) place the marker at the box edge;
+// the browser's default ul padding must never shift it.
+test('deck stylesheet resets ul/ol margins and padding', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        text: 'Bulleted line', x: 952500, y: 4762500, cx: 3810000, cy: 952500,
+        paragraphs: [{
+          pPr: '<a:pPr marL="247650" indent="-247650"><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>',
+          runs: [{ t: 'Bulleted line' }],
+        }],
+      }],
+    }],
+  });
+  assert.ok(html.includes('.pp-text ul, .pp-text ol { margin: 0; padding: 0; }'), 'the reset rule in BASE_CSS');
+  assert.ok(html.includes('<ul>'), 'the list still renders semantically');
+  assert.ok(/<li style="list-style-type:none;padding-left:26px;text-indent:-26px/.test(html),
+    'the li keeps its authored hanging indent');
+});

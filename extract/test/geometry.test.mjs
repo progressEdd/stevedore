@@ -130,3 +130,49 @@ test('bentConnector3 renders the elbow route (H→V→H), adj1 splitting the hor
   assert.equal(diagnostics.items.filter(d => /geometry preset bentConnector3 approximated/.test(d.msg)).length, 0,
     'a real preset now — no approx diagnostic');
 });
+
+// (06-04) custGeom path-space normalization: declared path w/h scales
+// coordinates into the shape's px extent; empty w/h stays raw (the
+// bracket class). Paths whose space equals the extent are unchanged
+// (covered by the pre-existing tests above).
+test('custGeom with path units != extent scales into the px extent (the logo class)', () => {
+  const out = run(
+    '<a:custGeom><a:pathLst><a:path w="3600" h="1300">' +
+    '<a:moveTo><a:pt x="0" y="0"/></a:moveTo>' +
+    '<a:lnTo><a:pt x="3600" y="1300"/></a:lnTo>' +
+    '<a:lnTo><a:pt x="0" y="1300"/></a:lnTo>' +
+    '<a:close/></a:path></a:pathLst></a:custGeom>', 36, 13);
+  assert.equal(out.path, 'M0,0 L36,13 L0,13 Z'); // (3600/3600)*36, (1300/1300)*13 — was 0.38,0.14 collapsed
+  assert.equal(out.approximated, false);
+});
+
+// (06-04 deviation: the plan's fixture carried a stray <a:close/> while
+// asserting the real deck's OPEN bracket path (p05 evidence line 1767,
+// stroked-only, no Z) — the close is dropped so the asserted path stands)
+test('custGeom with empty path w/h renders raw coordinates (the bracket class)', () => {
+  const out = run(
+    '<a:custGeom><a:pathLst><a:path>' +
+    '<a:moveTo><a:pt x="0" y="0"/></a:moveTo>' +
+    '<a:lnTo><a:pt x="171450" y="0"/></a:lnTo>' +
+    '<a:lnTo><a:pt x="171450" y="2857500"/></a:lnTo>' +
+    '<a:lnTo><a:pt x="9525" y="2857500"/></a:lnTo>' +
+    '</a:path></a:pathLst></a:custGeom>', 1, 300);
+  assert.equal(out.path, 'M0,0 L18,0 L18,300 L1,300'); // raw EMU→px — unchanged
+  assert.equal(out.approximated, false);
+});
+
+// (06-04) the badge class: round2SameRect reads adj1/adj2 — the authored
+// stadium (4 arcs at r = ss/2) on the deck's badge configuration.
+test('round2SameRect adj1=50000 + adj2=100000 -> the 4-arc stadium (the badge)', () => {
+  const out = run('<a:prstGeom prst="round2SameRect"><a:avLst>' +
+    '<a:gd name="adj1" fmla="val 50000"/><a:gd name="adj2" fmla="val 100000"/>' +
+    '</a:avLst></a:prstGeom>', 71, 286);
+  assert.equal((out.path.match(/A/g) ?? []).length, 4, 'four corners: ' + out.path);
+  assert.ok(/A35\.5,35\.5 /.test(out.path), 'authored radius 35.5 = ss/2: ' + out.path);
+  assert.ok(out.path.startsWith('M35.5,0'), 'stadium opening: ' + out.path);
+});
+
+test('round2SameRect default stays the 2-corner same-side shape (radius now named adj1)', () => {
+  const out = run('<a:prstGeom prst="round2SameRect"><a:avLst/></a:prstGeom>', 71, 286);
+  assert.equal((out.path.match(/A/g) ?? []).length, 2, 'two corners at the default 16.67%: ' + out.path);
+});

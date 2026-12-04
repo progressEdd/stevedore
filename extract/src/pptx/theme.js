@@ -5,7 +5,7 @@
 //   clrScheme: { dk1, lt1, dk2, lt2, accent1..accent6, hlink, folHlink }, // each slot -> { node } —
 //              the raw color element (a:srgbClr/a:sysClr child) kept for the color engine
 //   fontScheme: { major: { latin, scripts }, minor: { latin, scripts } },
-//   fmtScheme: null, // style-matrix parsed lazily in 01-04 when shape style refs are consumed
+//   fmtScheme: { fillStyleLst: [node × 3], lnStyleLst: [a:ln × 3] } // raw style-matrix nodes — p:style refs parse them at render time (06-05)
 //   clrMap: masterClrMap, // p:clrMap attrs { tx:'tx1', bg:'bg1', ... } from the slide master
 // }
 //
@@ -59,6 +59,40 @@ function parseFontSlot(fontNode, fallbackLatin) {
   return { latin, scripts };
 }
 
+// (06-05) a:fmtScheme: fillStyleLst/lnStyleLst entries kept RAW — the
+// fill/line engines parse them at reference time with the phClr ctx (the
+// same raw-node pattern as clrScheme's slots). effectStyleLst and
+// bgFillStyleLst are not fill/stroke inputs; a:fontRef (text color) is
+// outside this scope.
+function parseFmtScheme(fmtScheme) {
+  if (!fmtScheme) return null;
+  const fillStyleLst = fmtScheme.find('a:fillStyleLst')?.children ?? [];
+  const lnStyleLst = fmtScheme.find('a:lnStyleLst')?.children ?? [];
+  return fillStyleLst.length && lnStyleLst.length ? { fillStyleLst, lnStyleLst } : null;
+}
+
+// (06-05) synthetic default fmtScheme (the Office built-ins' shape): solid
+// phClr fills at three intensities, hairline/2pt/3pt phClr lines — the
+// no-theme path resolves style refs through the very same machinery as a
+// parsed theme (slotFromHex's synthetic-XNode pattern).
+const mkNode = (name, attrs = {}, children = []) => {
+  const n = new XNode(name);
+  n.attrs = attrs;
+  n.children.push(...children);
+  return n;
+};
+function defaultFmtScheme() {
+  const ph = (transforms = []) => mkNode('a:schemeClr', { val: 'phClr' }, transforms);
+  const tr = (name, val) => mkNode(`a:${name}`, { val: String(val) });
+  const solid = (colorNode) => mkNode('a:solidFill', {}, [colorNode]);
+  const ln = (w, colorNode) => mkNode('a:ln', { w: String(w), cap: 'flat', cmpd: 'sng', algn: 'ctr' },
+    [solid(colorNode), mkNode('a:prstDash', { val: 'solid' })]);
+  return {
+    fillStyleLst: [solid(ph()), solid(ph([tr('lumMod', 75000), tr('lumOff', 25000)])), solid(ph([tr('shade', 50000)]))],
+    lnStyleLst: [ln(9525, ph()), ln(19050, ph()), ln(28575, ph())],
+  };
+}
+
 export function loadTheme(themeXmlRoot, masterClrMap, diag) {
   if (!themeXmlRoot) {
     return {
@@ -67,7 +101,7 @@ export function loadTheme(themeXmlRoot, masterClrMap, diag) {
         major: { latin: DEFAULT_FONTS.major, scripts: {} },
         minor: { latin: DEFAULT_FONTS.minor, scripts: {} },
       },
-      fmtScheme: null,
+      fmtScheme: defaultFmtScheme(),
       clrMap: masterClrMap,
     };
   }
@@ -79,7 +113,7 @@ export function loadTheme(themeXmlRoot, masterClrMap, diag) {
       major: parseFontSlot(fontScheme?.find('a:majorFont'), DEFAULT_FONTS.major),
       minor: parseFontSlot(fontScheme?.find('a:minorFont'), DEFAULT_FONTS.minor),
     },
-    fmtScheme: null, // parsed lazily in 01-04
+    fmtScheme: parseFmtScheme(elements?.find('a:fmtScheme') ?? null),
     clrMap: masterClrMap,
   };
 }

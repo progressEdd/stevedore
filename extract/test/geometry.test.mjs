@@ -130,3 +130,33 @@ test('bentConnector3 renders the elbow route (H→V→H), adj1 splitting the hor
   assert.equal(diagnostics.items.filter(d => /geometry preset bentConnector3 approximated/.test(d.msg)).length, 0,
     'a real preset now — no approx diagnostic');
 });
+
+// (06-04) custGeom path-space normalization: declared path w/h scales
+// coordinates into the shape's px extent; empty w/h stays raw (the
+// bracket class). Paths whose space equals the extent are unchanged
+// (covered by the pre-existing tests above).
+test('custGeom with path units != extent scales into the px extent (the logo class)', () => {
+  const out = run(
+    '<a:custGeom><a:pathLst><a:path w="3600" h="1300">' +
+    '<a:moveTo><a:pt x="0" y="0"/></a:moveTo>' +
+    '<a:lnTo><a:pt x="3600" y="1300"/></a:lnTo>' +
+    '<a:lnTo><a:pt x="0" y="1300"/></a:lnTo>' +
+    '<a:close/></a:path></a:pathLst></a:custGeom>', 36, 13);
+  assert.equal(out.path, 'M0,0 L36,13 L0,13 Z'); // (3600/3600)*36, (1300/1300)*13 — was 0.38,0.14 collapsed
+  assert.equal(out.approximated, false);
+});
+
+// (06-04 deviation: the plan's fixture carried a stray <a:close/> while
+// asserting the real deck's OPEN bracket path (p05 evidence line 1767,
+// stroked-only, no Z) — the close is dropped so the asserted path stands)
+test('custGeom with empty path w/h renders raw coordinates (the bracket class)', () => {
+  const out = run(
+    '<a:custGeom><a:pathLst><a:path>' +
+    '<a:moveTo><a:pt x="0" y="0"/></a:moveTo>' +
+    '<a:lnTo><a:pt x="171450" y="0"/></a:lnTo>' +
+    '<a:lnTo><a:pt x="171450" y="2857500"/></a:lnTo>' +
+    '<a:lnTo><a:pt x="9525" y="2857500"/></a:lnTo>' +
+    '</a:path></a:pathLst></a:custGeom>', 1, 300);
+  assert.equal(out.path, 'M0,0 L18,0 L18,300 L1,300'); // raw EMU→px — unchanged
+  assert.equal(out.approximated, false);
+});

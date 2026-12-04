@@ -19,13 +19,16 @@ function adjustments(prstGeom) {
   return out;
 }
 
-// custGeom coordinate: numeric EMU; formula references (gdLst guide names)
-// are ignored — we substitute 0 and flag the whole path approximated
-function custCoord(node, attr, state) {
+// custGeom coordinate: numeric value in the subpath's declared coordinate
+// space; formula references (gdLst guide names) are ignored — substitute 0
+// and flag the whole path approximated. mapX/mapY normalize the value
+// into the shape's px extent (06-04): declared path w/h scales, empty or
+// zero path w/h is the shape's own space (raw EMU→px).
+function custCoord(node, attr, state, map) {
   const raw = node.attr(attr, '0');
   const v = parseFloat(raw);
   if (Number.isNaN(v)) { state.approximated = true; return 0; }
-  return px(v);
+  return map(v);
 }
 
 function custPath(custGeom, size) {
@@ -37,16 +40,26 @@ function custPath(custGeom, size) {
   const parts = [];
   let cur = [0, 0];
   for (const path of pathLst.all('a:path')) { // one subpath per a:path
+    // (06-04) a:path@w/@h declare THIS subpath's coordinate space —
+    // coordinates normalize into the shape's px extent: x·w/pathW. Empty or
+    // zero w/h = the shape's own space (raw EMU→px): the bracket-class
+    // connectors render raw. The master-logo wedge (path units ≪ extent)
+    // collapsed to invisible specks before this normalization; paths whose
+    // declared space equals the extent (the common authored form) are
+    // byte-identical.
+    const pw = path.num('w', 0), ph = path.num('h', 0);
+    const mapX = pw > 0 ? (v) => n((v / pw) * size.w) : (v) => px(v);
+    const mapY = ph > 0 ? (v) => n((v / ph) * size.h) : (v) => px(v);
     for (const el of path.children) {
     switch (el.name) {
       case 'a:moveTo': case 'a:lnTo': {
         const p = el.find('a:pt');
-        cur = [custCoord(p, 'x', state), custCoord(p, 'y', state)];
+        cur = [custCoord(p, 'x', state, mapX), custCoord(p, 'y', state, mapY)];
         parts.push(`${el.name === 'a:moveTo' ? 'M' : 'L'}${n(cur[0])},${n(cur[1])}`);
         break;
       }
       case 'a:cubicBezTo': case 'a:quadBezTo': {
-        const pts = el.all('a:pt').map(p => `${n(custCoord(p, 'x', state))},${n(custCoord(p, 'y', state))}`);
+        const pts = el.all('a:pt').map(p => `${n(custCoord(p, 'x', state, mapX))},${n(custCoord(p, 'y', state, mapY))}`);
         if (pts.length >= (el.name === 'a:cubicBezTo' ? 3 : 2)) {
           parts.push(`${el.name === 'a:cubicBezTo' ? 'C' : 'Q'}${pts.join(' ')}`);
           cur = pts[pts.length - 1].split(',').map(Number);
@@ -54,7 +67,7 @@ function custPath(custGeom, size) {
         break;
       }
       case 'a:arcTo': { // straight line to the arc endpoint (approximation)
-        const wR = px(el.num('wR', 0)), hR = px(el.num('hR', 0));
+        const wR = mapX(el.num('wR', 0)), hR = mapY(el.num('hR', 0));
         const st = (el.num('stAng', 0) / 60000) * Math.PI / 180;
         const sw = (el.num('swAng', 0) / 60000) * Math.PI / 180;
         // ECMA: endpoint = current + wR·(cos(st+sw) − cos(st)), hR·(sin(st+sw) − sin(st))

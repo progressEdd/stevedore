@@ -9,6 +9,31 @@ import { shapePath } from '../geometry/geometry.js';
 import { resolveFill, resolveLine, DASH_MAP } from '../pptx/fill.js';
 import { svgPaint, svgMarkers } from './paint.js';
 
+// (06-02) conservative path extent (max coordinate per axis) for viewport
+// sizing: a degenerate a:ext must not clip its own path — the deck's 1px
+// bracket connector carries an 18px-wide bracket path inside a 1px-wide
+// viewport. All builder paths use ABSOLUTE commands; every numeric pair
+// after M/L/C/Q/S/T is a point (control points only overestimate — safe:
+// viewBox and width/height grow together, the mapping stays 1:1), A's
+// endpoint is the last pair, H/V carry one coordinate. Negative
+// coordinates would still clip left (no builder emits them).
+function pathExtent(d) {
+  let maxX = 0, maxY = 0;
+  const toks = d.match(/[MmLlHhVvCcQqSsTtAaZz]|-?\d+(?:\.\d+)?/g) ?? [];
+  let i = 0, cmd = 'M';
+  const next = () => parseFloat(toks[i++]);
+  const pair = () => { const x = next(), y = next(); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); };
+  while (i < toks.length) {
+    const t = toks[i];
+    if (/[A-Za-z]/.test(t)) { cmd = t; i++; continue; }
+    if (cmd === 'H' || cmd === 'h') { maxX = Math.max(maxX, next()); continue; }
+    if (cmd === 'V' || cmd === 'v') { maxY = Math.max(maxY, next()); continue; }
+    if (cmd === 'A' || cmd === 'a') { next(); next(); next(); next(); next(); pair(); continue; }
+    for (let k = 0; k < ({ M: 1, L: 1, T: 1, S: 2, Q: 2, C: 3 })[cmd] ?? 0; k++) pair();
+  }
+  return { maxX, maxY };
+}
+
 export function geometrySvg(element, rctx, idPrefix) {
   const node = element?.node;
   if (!node) return '';
@@ -62,7 +87,14 @@ export function geometrySvg(element, rctx, idPrefix) {
     if (markers?.defs) defs.push(markers.defs);
   }
 
-  const dash = line && DASH_MAP[line.dash] ? ` stroke-dasharray="${DASH_MAP[line.dash]}"` : '';
+  // (06-02) prstDash ratios are multiples of the STROKE WIDTH (OOXML
+  // ST_PresetLineDashVal: dash = 4 on / 3 off, in line-width units), not
+  // raw px — the trust-boundary line rendered ~4px dots where the
+  // reference shows ~12px dashes at width 3. solid maps to '' (falsy, no
+  // attribute) and stays special-cased by the DASH_MAP lookup.
+  const dash = line && DASH_MAP[line.dash]
+    ? ` stroke-dasharray="${DASH_MAP[line.dash].split(',').map(v => Math.round(parseFloat(v) * line.w)).join(',')}"`
+    : '';
   const cap = line ? ` stroke-linecap="${line.cap}"` : '';
   const strokeAttrs = line
     ? ` stroke="${stroke}" stroke-width="${line.w}"${dash}${cap} stroke-linejoin="round"` +
@@ -89,7 +121,14 @@ export function geometrySvg(element, rctx, idPrefix) {
   // runs the full real axis, the stroke width covers the clamped axis, and
   // overflow:visible (already set) lets the paint bleed symmetrically.
   // Non-degenerate shapes are byte-identical to before.
-  const vw = Math.max(w, 1), vh = Math.max(h, 1);
+  // (06-02) the viewport grows to the path's own extent — never below the
+  // box or the 05-01 clamp. Shapes whose path stays inside their box
+  // (every closed preset: the path touches the box edges) are
+  // byte-identical; only paths that exceed a degenerate box (the bracket
+  // connector class) gain viewport. Stroke overhang still relies on
+  // overflow:visible as in 05-01.
+  const ext = built ? pathExtent(built.path) : { maxX: 0, maxY: 0 };
+  const vw = Math.max(w, 1, Math.ceil(ext.maxX)), vh = Math.max(h, 1, Math.ceil(ext.maxY));
   return `<svg class="pp-geom" viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}" preserveAspectRatio="none" style="position:absolute;left:0;top:0;overflow:visible">` +
     (defs.length ? `\n  <defs>${defs.join('')}</defs>` : '') +
     `\n  <path d="${built?.path ?? `M0,0 H${w} V${h} H0 Z`}" fill="${fillAttr}" fill-rule="evenodd"${transformAttr}${strokeAttrs}/>` +

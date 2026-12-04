@@ -12,7 +12,7 @@ import { Diagnostics } from '../src/pptx/context.js';
 
 const render = (spec) => convert(buildDeck(spec));
 
-test('roundRect + solidFill FF0000 + 2.25pt dashed line renders pp-geom svg', () => {
+test('roundRect + solidFill FF0000 + 2.25pt dashed line renders pp-geom svg (06-02) ratios × stroke width', () => {
   const { html, diagnostics } = render({
     masters: [{}],
     slides: [{
@@ -24,7 +24,7 @@ test('roundRect + solidFill FF0000 + 2.25pt dashed line renders pp-geom svg', ()
   });
   assert.ok(html.includes('<svg class="pp-geom"'), 'pp-geom svg emitted');
   assert.ok(html.includes('fill="#ff0000"'), 'solid fill color on the path');
-  assert.ok(html.includes('stroke-dasharray="4,3"'), 'dash preset mapped to dasharray');
+  assert.ok(html.includes('stroke-dasharray="12,9"'), 'dash preset ratios × 3px width (06-02)');
   assert.ok(html.includes('stroke-width="3"'), '28575 EMU -> 3px stroke');
   assert.ok(html.includes('stroke-linejoin="round"'), 'linejoin per template');
   // the svg sits before the semantic text inside the same .pp-el box
@@ -207,4 +207,34 @@ test('vertical zero-extent rule: userSpaceOnUse gradient along the 302px axis', 
 test('non-degenerate gradient fills stay objectBoundingBox (byte-stable)', () => {
   const { html } = render({ masters: [{}], slides: [{ texts: [{ text: 'g', geom: 'ellipse', grad: true }] }] });
   assert.ok(/gradientUnits="objectBoundingBox"/.test(html), 'a normal shape keeps bounding-box units');
+});
+
+// (06-02) the bracket-connector class: a 1px-wide box whose custGeom path
+// spans 18px — the viewport derives from the path extent, not the a:ext.
+const BRACKET = `<p:sp><p:nvSpPr><p:cNvPr id="71" name="Bracket"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
+  `<p:spPr><a:xfrm><a:off x="952500" y="952500"/><a:ext cx="9525" cy="2857500"/></a:xfrm>` +
+  `<a:custGeom><a:pathLst><a:path>` +
+  `<a:moveTo><a:pt x="0" y="0"/></a:moveTo>` +
+  `<a:lnTo><a:pt x="171450" y="0"/></a:lnTo>` +
+  `<a:lnTo><a:pt x="171450" y="2857500"/></a:lnTo>` +
+  `<a:lnTo><a:pt x="9525" y="2857500"/></a:lnTo>` +
+  `<a:close/></a:path></a:pathLst></a:custGeom>` +
+  `<a:ln w="9525" cap="flat"><a:solidFill><a:srgbClr val="C4C4CC"/></a:solidFill></a:ln></p:spPr>` +
+  `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`;
+
+test('bracket connector: viewport contains the whole 18px path (was 1px sliver)', () => {
+  const { html } = render({ masters: [{}], slides: [{ rels: [], shapes: BRACKET }] });
+  assert.ok(html.includes('width:1px;height:300px'), 'the authored 1x300 box stays truthful');
+  assert.ok(html.includes('M0,0 L18,0 L18,300 L1,300'), 'the raw path coordinates');
+  assert.ok(html.includes('viewBox="0 0 18 300"'), 'the viewport derives from the path extent');
+  assert.ok(html.includes('width="18" height="300"'), 'svg size follows the viewBox — 1:1 mapping');
+});
+
+test('prstDash scales with stroke width: dash 4,3 at width 3 -> 12,9', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{ texts: [{ text: 'd', geom: 'line', x: 952500, y: 190500, cx: 1143000, cy: 0, line: { w: 28575, dash: 'dash', color: 'FF736A' } }] }],
+  });
+  assert.ok(html.includes('stroke-dasharray="12,9"'), '4-on/3-off ratios × 3px width');
+  assert.ok(!html.includes('stroke-dasharray="4,3"'), 'the raw-ratio emission is gone');
 });

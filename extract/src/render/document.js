@@ -110,6 +110,13 @@ body { margin: 0; background: #1a1a1a; }
   background: #fff; overflow: hidden; margin: 16px 0;
   transform-origin: top center; transform: scale(var(--pp-k, 1)); }
 .pp-el { position: absolute; }
+/* (06-03) list reset: browsers default ul/ol to padding-inline-start:40px
+   plus 1em block margins; OOXML hanging indents are already fully authored
+   on the li (padding-left + text-indent from marL/indent) — the UA chrome
+   moved every deck marker ~40px right (page 13: ours x99-102 vs the
+   reference x59-63, box left:58) and fed the sits-low symptom on
+   list-bearing boxes. Scoped to converter text boxes. */
+.pp-text ul, .pp-text ol { margin: 0; padding: 0; }
 .pp-slide img { max-width: none; }
 .pp-slide[hidden]{display:none}
 ${notesCss}</style>

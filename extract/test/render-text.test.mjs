@@ -390,3 +390,25 @@ test('run-less paragraphs keep the bare margin style (blank lines byte-stable)',
   const { html } = render({ masters: [{}], slides: [{ texts: [{ paragraphs: [{ pPr: '', runs: [] }] }] }] });
   assert.ok(html.includes('<p style="margin:0"><br></p>'), 'no font-size on run-less paragraphs');
 });
+
+// (06-03) the ul reset: the li's own hanging-indent mechanics (marL /
+// indent → padding-left + text-indent) place the marker at the box edge;
+// the browser's default ul padding must never shift it.
+test('deck stylesheet resets ul/ol margins and padding', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [{
+        text: 'Bulleted line', x: 952500, y: 4762500, cx: 3810000, cy: 952500,
+        paragraphs: [{
+          pPr: '<a:pPr marL="247650" indent="-247650"><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>',
+          runs: [{ t: 'Bulleted line' }],
+        }],
+      }],
+    }],
+  });
+  assert.ok(html.includes('.pp-text ul, .pp-text ol { margin: 0; padding: 0; }'), 'the reset rule in BASE_CSS');
+  assert.ok(html.includes('<ul>'), 'the list still renders semantically');
+  assert.ok(/<li style="list-style-type:none;padding-left:26px;text-indent:-26px/.test(html),
+    'the li keeps its authored hanging indent');
+});

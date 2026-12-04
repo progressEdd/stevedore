@@ -25,6 +25,8 @@ lib64/
 !scripts/test/lib/
 # extract/test/lib is the deck fixture builder — same exception for the moved tree (03-01)
 !extract/test/lib/
+# render/test/lib is the paint-gate harness — same exception for the render tree (06-01)
+!render/test/lib/
 parts/
 sdist/
 var/

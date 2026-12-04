@@ -6,7 +6,7 @@
 // diagnostics — rate-limited per slide via diag.addOnce.
 
 import { shapePath } from '../geometry/geometry.js';
-import { resolveFill, resolveLine, DASH_MAP } from '../pptx/fill.js';
+import { resolveFill, resolveLine, resolveStyleFill, resolveStyleLine, DASH_MAP } from '../pptx/fill.js';
 import { svgPaint, svgMarkers } from './paint.js';
 
 // (06-02) conservative path extent (max coordinate per axis) for viewport
@@ -45,8 +45,16 @@ export function geometrySvg(element, rctx, idPrefix) {
   const fctx = { theme: rctx.theme, diag: rctx.diag, pkg: rctx.pkg, partName: element.relsPart ?? rctx.partName };
 
   const built = shapePath(spPr, { diag: rctx.diag }, { w, h });
-  const fill = spPr ? resolveFill(spPr, fctx) : null;
-  const line = spPr ? resolveLine(spPr, fctx) : null;
+  // (06-05) p:style theme refs are the LOWEST fill/stroke layer: consulted
+  // only when no explicit spPr/a:ln fill element exists (null — explicit
+  // a:noFill resolves {kind:'none'} and wins). The walker keeps the raw
+  // node on every element, so p:style is reachable at render time with no
+  // walker changes.
+  const style = node.path('p:style');
+  const fill = (spPr ? resolveFill(spPr, fctx) : null)
+    ?? (style ? resolveStyleFill(style, fctx) : null);
+  const line = (spPr ? resolveLine(spPr, fctx) : null)
+    ?? (style ? resolveStyleLine(style, fctx) : null);
   if (!built && !fill && !line) return ''; // nothing resolvable — plain box
 
   if (built?.approximated) {

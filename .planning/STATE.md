@@ -1,13 +1,12 @@
 ---
-next_action: /skill:define
-progress: shipped
+next_action: /skill:review
+progress: executed
 ---
 
 # State
 
-**Phase:** 05 layout-fidelity
-**Status:** shipped — PASSED (11/11 decisions honored · 14/14 task verifies · 0 requirements mapped); 6 plans landed via PR #124 (master) + PR #123 (image-diff-net); review-time manual gate run on the real deck — 3 gap classes accepted as todo 10 (extended to 9 by two visual passes); roadmap complete.
-**Next:** none — roadmap complete. `/skill:todo` to bank what comes next (todo 09 and todo 10 await promotion), or `/skill:define` to mint a new phase from a one-line intent.
+**Phase:** 06 render-residuals
+**Status:** executed — 6 plans (06-01…06-06) run sequentially and merged into master per the merge points (PR #138, disposition pr); awaiting review
 
 <!--
 STATE.md is the router surface. The frontmatter (next_action, progress) is the

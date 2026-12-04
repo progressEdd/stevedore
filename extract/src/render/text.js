@@ -20,6 +20,18 @@ const num = (v) => Number(v.toFixed(2));
 // font substitution is the documented floor (CONTEXT decision 8).
 const NATURAL_LINE = 1.2;
 
+// (06-03) modeled ascent+descent of the witness's font class (the
+// substituted Calibri family: A+D ≈ 1.0 em, no line gap) — the
+// half-leading compensation's font-metric input (CONTEXT decision 6: the
+// NATURAL_LINE family, ratios only). Calibrated by the glyph-row paint
+// gate against the reference rows; never a px constant.
+const CONTENT_AREA = 1.0;
+// (06-03) tight-box boundary (the deck census's own criterion, a
+// font-metric ratio): authored box height below content+leading of the
+// largest run overflows under substitution — those boxes get the
+// line-height cap and the clamp.
+const TIGHT_RATIO = 1.35;
+
 // ---- underline: all 18 ST_TextUnderlineType variants -> CSS ---------------
 // CSS has no double underline: dbl falls back to a 3px double border-bottom
 // (with display:inline-block so the border hugs the run). 'heavy' variants
@@ -152,13 +164,57 @@ function runSpan(run, textBody, rctx, opts) {
 
 // ---- paragraphs ---------------------------------------------------------------
 
+// (06-03) the paragraph's largest run size in px (autofit-scaled). Two
+// consumers: the paragraph-level font-size emission (CSS computes each
+// line-box strut from the BLOCK's font-size, and the h1/h2 UA defaults are
+// 2em/1.5em — a block that leaves font-size unset inflates every smaller
+// run's line box; the title eyebrow's 22.4px line became 38.4px under the
+// 32px h1 default) and the tight-box boundary.
+function maxRunSz(p, textBody) {
+  const scale = textBody?.bodyPr?.autofit?.fontScale ?? 1;
+  let max = null;
+  for (const run of p.runs ?? []) {
+    const sz = run.rPr?.sz;
+    if (sz != null) { const v = sz * scale; if (max == null || v > max) max = v; }
+  }
+  return max;
+}
+
+// (06-03) tight box: authored height below TIGHT_RATIO × the largest run.
+function isTight(textBody, element) {
+  const h = element?.geom?.h ?? null;
+  if (!h) return false;
+  for (const p of textBody.paragraphs) {
+    const sz = maxRunSz(p, textBody);
+    if (sz != null && h < TIGHT_RATIO * sz) return true;
+  }
+  return false;
+}
+
 // alignment + line/space props shared by <p>, <li>, and heading paragraphs
-function paraStyles(p, textBody, rctx) {
+function paraStyles(p, textBody, element, rctx) {
   const s = ['margin:0'];
+  // (06-03) paragraph font-size = its largest run's size (autofit-scaled):
+  // CSS line-box struts compute from the BLOCK font-size, and the h1/h2
+  // UA defaults (2em/1.5em) inflate every smaller run's line box when the
+  // block leaves it unset. Run-less paragraphs (blank lines) skip it.
+  const sz = maxRunSz(p, textBody);
+  if (sz != null) s.push(`font-size:${num(sz)}px`);
   const red = textBody.bodyPr.autofit.lnSpcReduction;
   if (p.pPr.lnSpc) {
     const { kind, v } = p.pPr.lnSpc;
-    s.push(kind === 'pct' ? `line-height:${num((v / 100000) * NATURAL_LINE * red)}` : `line-height:${num(v * red)}px`);
+    if (kind === 'pct') {
+      const lh = (v / 100000) * NATURAL_LINE * red; // unitless — recomputes per font-size
+      // (06-03) tight-box cap: the line box must not exceed the authored
+      // box height (a 19px box at 16px/100% would get 19.2px and spill
+      // under substitution); PowerPoint fits the line by font metrics.
+      const boxH = element?.geom?.h ?? null;
+      if (sz != null && boxH && boxH < TIGHT_RATIO * sz && lh * sz > boxH)
+        s.push(`line-height:${num(boxH)}px`);
+      else s.push(`line-height:${num(lh)}`);
+    } else {
+      s.push(`line-height:${num(v * red)}px`);
+    }
   }
   const space = (prop, css) => {
     const sp = p.pPr[prop];
@@ -193,9 +249,9 @@ function openListAttrs(bullet, rctx) {
 // char/pic bullets: native markers off, the char (or bullet image) in an
 // aria-hidden span, hanging indent per OOXML semantics — marL is the block
 // indent, indent the SIGNED first-line offset (negative = bullet hangs left)
-function listItemHtml(p, textBody, rctx, opts) {
+function listItemHtml(p, textBody, element, rctx, opts) {
   const { bullet, marL, indent } = p.pPr;
-  const s = ['list-style-type:none', `padding-left:${Math.max(marL, 0)}px`, `text-indent:${indent}px`, ...paraStyles(p, textBody, rctx)];
+  const s = ['list-style-type:none', `padding-left:${Math.max(marL, 0)}px`, `text-indent:${indent}px`, ...paraStyles(p, textBody, element, rctx)];
   let marker;
   if (bullet.type === 'pic' && bullet.picPart) {
     const buUri = rctx.url(bullet.picPart); // (04-01) refused parts fall back to the char bullet
@@ -217,30 +273,61 @@ function listItemHtml(p, textBody, rctx, opts) {
 }
 
 // auto bullets keep native <ol> numbering — semantic markers, no spans
-function autoItemHtml(p, textBody, rctx, opts) {
-  return `  <li style="${paraStyles(p, textBody, rctx).join(';')}">${runsHtml(p, textBody, rctx, opts)}</li>`;
+function autoItemHtml(p, textBody, element, rctx, opts) {
+  return `  <li style="${paraStyles(p, textBody, element, rctx).join(';')}">${runsHtml(p, textBody, rctx, opts)}</li>`;
 }
 
-function plainParaHtml(p, textBody, rctx, opts) {
-  const style = paraStyles(p, textBody, rctx).join(';');
+function plainParaHtml(p, textBody, element, rctx, opts) {
+  const style = paraStyles(p, textBody, element, rctx).join(';');
   const inner = p.runs.length ? runsHtml(p, textBody, rctx, opts) : '<br>'; // blank lines survive
   return `  <p style="${style}">${inner}</p>`;
 }
 
-function headingHtml(tag, p, textBody, rctx, opts) {
-  return `  <${tag} style="${paraStyles(p, textBody, rctx).join(';')}">${runsHtml(p, textBody, rctx, opts) || '<br>'}</${tag}>`;
+function headingHtml(tag, p, textBody, element, rctx, opts) {
+  return `  <${tag} style="${paraStyles(p, textBody, element, rctx).join(';')}">${runsHtml(p, textBody, rctx, opts) || '<br>'}</${tag}>`;
 }
 
 // ---- the body container --------------------------------------------------------
 
-function bodyStyle(textBody, rctx) {
+function bodyStyle(textBody, element, rctx) {
   const { bodyPr } = textBody;
   const s = [`display:flex;flex-direction:${bodyPr.cols > 1 ? 'row' : 'column'}`];
   if (bodyPr.cols > 1) s.push(`column-count:${bodyPr.cols}`);
   s.push(`justify-content:${ANCHOR[bodyPr.anchor] ?? 'flex-start'}`);
+  // (06-03) the anchor needs a definite height to distribute against — an
+  // auto-height flex column makes justify-content a no-op (anchored text
+  // rendered top-aligned regardless of bodyPr@anchor). PowerPoint anchors
+  // the text block inside the AUTHORED box; box-sizing:border-box
+  // (BASE_CSS) keeps the insets inside the height.
+  s.push('height:100%');
   const { t, r, b, l } = bodyPr.insets;
   s.push(`padding:${t}px ${r}px ${b}px ${l}px`);
   if (bodyPr.wrap === 'none') s.push('white-space:nowrap');
+  // (06-03) half-leading compensation (anchored ctr/b only): CSS centers N
+  // line boxes (N×lh); PowerPoint centers (N−1)×lh + (ascent+descent) —
+  // the ink group sits (lh − A+D)/2 low (ctr) or high (b). Model inputs:
+  // lh from the LAST paragraph's declared metrics, A+D = CONTENT_AREA ×
+  // its largest run size. Emitted as a relative shift so it composes with
+  // the capture-flatten's position:relative rule.
+  const anchored = bodyPr.anchor === 'ctr' || bodyPr.anchor === 'b';
+  if (anchored) {
+    const last = textBody.paragraphs[textBody.paragraphs.length - 1] ?? null;
+    const sz = last ? maxRunSz(last, textBody) : null;
+    if (sz != null) {
+      const lh = last.pPr.lnSpc
+        ? (last.pPr.lnSpc.kind === 'pct'
+            ? (last.pPr.lnSpc.v / 100000) * NATURAL_LINE * sz
+            : last.pPr.lnSpc.v)
+        : NATURAL_LINE * sz;
+      const half = (lh - CONTENT_AREA * sz) / 2;
+      if (Math.abs(half) >= 0.5)
+        s.push(`position:relative;top:${num(bodyPr.anchor === 'ctr' ? -half : half)}px`);
+    }
+  }
+  // (06-03) tight-box clamp: a taller/wider substituted face may never
+  // paint into the neighbor box (the page-14 bold-title/body collisions);
+  // PowerPoint fits the line by font metrics instead.
+  if (isTight(textBody, element)) s.push('overflow:hidden');
   if (bodyPr.vert && bodyPr.vert !== 'horz') {
     const css = VERT_CSS[bodyPr.vert];
     if (css) {
@@ -277,10 +364,10 @@ export function renderText(textBody, element, rctx, opts = {}) {
       : bullet?.type === 'auto' ? 'auto' : null;
     if (titleTag) {
       closeList();
-      out.push(headingHtml(titleTag, p, textBody, rctx, opts));
+      out.push(headingHtml(titleTag, p, textBody, element, rctx, opts));
     } else if (bulleted === 'custom') {
       if (list?.tag !== 'ul') { closeList(); list = { tag: 'ul', attrs: '' }; out.push('<ul>'); }
-      out.push(listItemHtml(p, textBody, rctx, opts));
+      out.push(listItemHtml(p, textBody, element, rctx, opts));
     } else if (bulleted === 'auto') {
       const attrs = openListAttrs(bullet, rctx);
       if (list?.tag !== 'ol' || list.attrs !== attrs) {
@@ -288,13 +375,13 @@ export function renderText(textBody, element, rctx, opts = {}) {
         list = { tag: 'ol', attrs };
         out.push(`<ol${attrs}>`);
       }
-      out.push(autoItemHtml(p, textBody, rctx, opts));
+      out.push(autoItemHtml(p, textBody, element, rctx, opts));
     } else {
       closeList();
-      out.push(plainParaHtml(p, textBody, rctx, opts));
+      out.push(plainParaHtml(p, textBody, element, rctx, opts));
     }
   }
   closeList();
 
-  return `<div class="pp-text" style="${bodyStyle(textBody, rctx)}">\n${out.join('\n')}\n</div>`;
+  return `<div class="pp-text" style="${bodyStyle(textBody, element, rctx)}">\n${out.join('\n')}\n</div>`;
 }

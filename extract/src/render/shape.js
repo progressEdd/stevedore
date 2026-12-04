@@ -34,7 +34,13 @@ export function geometrySvg(element, rctx, idPrefix) {
     rctx.diag.addOnce('approx', 'shape effects ignored (a:effectLst)', rctx.slideIndex ?? null);
 
   const defs = [];
-  const fillPaint = fill ? svgPaint(fill, `${idPrefix}-f`, rctx) : null;
+  // (06-02) gradient paint on zero-extent geometry: an objectBoundingBox
+  // gradient cannot resolve against a degenerate path bbox and chromium
+  // paints nothing — pass the real px extents so paint.js converts the
+  // gradient to userSpaceOnUse when the element box is degenerate. Solid
+  // fills, patterns and non-degenerate gradients are unchanged.
+  const space = (w === 0 || h === 0) ? { w, h } : null;
+  const fillPaint = fill ? svgPaint(fill, `${idPrefix}-f`, rctx, space) : null;
   if (fillPaint?.defs) defs.push(fillPaint.defs);
   const fillAttr = fillPaint ? fillPaint.attr : 'none';
 
@@ -45,7 +51,7 @@ export function geometrySvg(element, rctx, idPrefix) {
   if (xfrm?.attr('flipV') === '1') transform += `${transform ? ' ' : ''}translate(0,${h}) scale(1,-1)`;
 
   // stroke: the line's own fill (solid color, or gradient via defs)
-  const strokePaint = line?.fill ? svgPaint(line.fill, `${idPrefix}-lf`, rctx) : null;
+  const strokePaint = line?.fill ? svgPaint(line.fill, `${idPrefix}-lf`, rctx, space) : null;
   if (strokePaint?.defs) defs.push(strokePaint.defs);
   const stroke = line ? (strokePaint ? strokePaint.attr : 'none') : 'none';
 

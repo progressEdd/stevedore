@@ -173,3 +173,38 @@ test('vertical zero-extent connector (cx=0) paints with a clamped viewBox', () =
   assert.ok(html.includes('viewBox="0 0 1 302"'), 'width clamped to 1');
   assert.ok(html.includes('M0,302 L0,0'), 'vertical line path');
 });
+
+// (06-02) gradient-stroked zero-extent connectors paint: the
+// objectBoundingBox unit square cannot resolve on a degenerate path bbox
+// (SVG 1.1) — the gradient must convert to userSpaceOnUse mapped onto the
+// real extents.
+const GRAD_RULE = `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="70" name="Grad Rule"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>` +
+  `<p:spPr><a:xfrm><a:off x="476250" y="943613"/><a:ext cx="11715732" cy="0"/></a:xfrm>` +
+  `<a:prstGeom prst="line"><a:avLst/></a:prstGeom>` +
+  `<a:ln w="28575" cap="flat"><a:gradFill><a:gsLst>` +
+  `<a:gs pos="52000"><a:srgbClr val="FFE600"/></a:gs>` +
+  `<a:gs pos="100000"><a:srgbClr val="FF32FF"/></a:gs>` +
+  `</a:gsLst><a:lin ang="0"/></a:gradFill></a:ln></p:spPr>` +
+  `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:cxnSp>`;
+const GRAD_VRULE = GRAD_RULE
+  .replace('x="476250" y="943613"/><a:ext cx="11715732" cy="0"', 'x="2560325" y="1158875"/><a:ext cx="0" cy="2876425"')
+  .replace('<a:lin ang="0"/>', '<a:lin ang="5400000"/>');
+
+test('horizontal zero-extent rule: gradient converts to userSpaceOnUse across the real axis', () => {
+  const { html, diagnostics } = render({ masters: [{}], slides: [{ rels: [], shapes: GRAD_RULE }] });
+  assert.ok(html.includes('M0,0 L1230,0'), 'line path on the real axis');
+  assert.ok(/<linearGradient[^>]*gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1230" y2="0">/.test(html),
+    'userSpace gradient vector mapped onto the 1230px extent');
+  assert.equal(diagnostics.hasErrors, false);
+});
+
+test('vertical zero-extent rule: userSpaceOnUse gradient along the 302px axis', () => {
+  const { html } = render({ masters: [{}], slides: [{ rels: [], shapes: GRAD_VRULE }] });
+  assert.ok(html.includes('M0,302 L0,0'), 'vertical line path');
+  assert.ok(/gradientUnits="userSpaceOnUse"[^>]*y2="302"/.test(html), 'vertical gradient mapped onto the extent');
+});
+
+test('non-degenerate gradient fills stay objectBoundingBox (byte-stable)', () => {
+  const { html } = render({ masters: [{}], slides: [{ texts: [{ text: 'g', geom: 'ellipse', grad: true }] }] });
+  assert.ok(/gradientUnits="objectBoundingBox"/.test(html), 'a normal shape keeps bounding-box units');
+});

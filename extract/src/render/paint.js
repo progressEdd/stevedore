@@ -56,7 +56,7 @@ const MARKER_PATHS = {
 };
 const MARKER_MULT = { sm: 2, med: 3, lg: 4 }; // small/med/large × stroke width
 
-export function svgPaint(fill, id, rctx) {
+export function svgPaint(fill, id, rctx, userSpace = null) {
   if (!fill) return null;
   switch (fill.kind) {
     case 'none':
@@ -65,11 +65,25 @@ export function svgPaint(fill, id, rctx) {
       return { defs: '', attr: fill.color ?? 'none' };
     case 'grad': {
       if (fill.tileRect) rctx.diag.addOnce('approx', 'gradient tileRect ignored', rctx.slideIndex ?? null);
-      let attrs, tag;
+      let attrs, tag, units = 'objectBoundingBox';
       if (fill.linear) {
         const v = linearVector(fill.linear.ang);
         tag = 'linearGradient';
-        attrs = `x1="${num(v.x1)}" y1="${num(v.y1)}" x2="${num(v.x2)}" y2="${num(v.y2)}"`;
+        // (06-02) a referencing path with a degenerate bbox (a:ext cx or cy
+        // = 0 — the deck's gradient title/footer rules, page-8 vertical
+        // line, page-21 accent bars) cannot resolve an objectBoundingBox
+        // gradient: the unit square collapses on the degenerate axis and
+        // chromium disables the paint outright (SVG 1.1; proven by the
+        // grad-test repro). 05-01's clamp fixed the SVG viewport, not the
+        // paint source. Convert to userSpaceOnUse with the vector mapped
+        // onto the shape's real px extents — the degenerate axis
+        // contributes 0, the vector rides the real axis.
+        if (userSpace) {
+          units = 'userSpaceOnUse';
+          attrs = `x1="${num(v.x1 * userSpace.w)}" y1="${num(v.y1 * userSpace.h)}" x2="${num(v.x2 * userSpace.w)}" y2="${num(v.y2 * userSpace.h)}"`;
+        } else {
+          attrs = `x1="${num(v.x1)}" y1="${num(v.y1)}" x2="${num(v.x2)}" y2="${num(v.y2)}"`;
+        }
       } else if (fill.path?.type === 'circle' || fill.path?.type === 'shape') {
         tag = 'radialGradient';
         attrs = 'cx="0.5" cy="0.5" r="0.5"';
@@ -81,7 +95,7 @@ export function svgPaint(fill, id, rctx) {
           ? 'x1="0" y1="0" x2="1" y2="0"'
           : 'x1="0" y1="0" x2="0" y2="1"';
       }
-      const defs = `<${tag} id="${id}" gradientUnits="objectBoundingBox" ${attrs}>` +
+      const defs = `<${tag} id="${id}" gradientUnits="${units}" ${attrs}>` +
         stopsXml(fill.stops, fill.linear?.flip || fill.path?.flip) + `</${tag}>`;
       return { defs, attr: `url(#${id})` };
     }

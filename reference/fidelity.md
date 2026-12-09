@@ -10,19 +10,23 @@ candidate for a later phase, and the diagnostics channel
 | Tier | Feature | Notes |
 |---|---|---|
 | Fully rendered | Text + full placeholder inheritance chain (master → layout → slide), runs, fields, links, lists, autofit, vertical-text variants | Semantic HTML markup (`pp-slide`, `pp-shape`, real `<li>`, `<a>`, `<span>` elements) — not a canvas of positioned bytes. Placeholder **geometry** inheritance included (slide → layout → master, exact (type, idx) match first with type-only fallback — decision 9). |
-| Fully rendered | Fills: solid, gradient, pattern; no-fill | Inline SVG `<defs>` per slide. |
-| Fully rendered | 40+ preset geometries | Full path data emitted via the preset geometry path engine. |
+| Fully rendered | Fills: solid, gradient, pattern; no-fill | Inline SVG `<defs>` per slide. Gradients on degenerate (zero-extent) shapes convert to `userSpaceOnUse` — full-bleed gradient rules paint (06-02). |
+| Fully rendered | 40+ preset geometries | Full path data emitted via the preset geometry path engine; round-corner-family `avLst` adjustment names render the authored corner set (06-04). |
 | Fully rendered | Pictures, including crop and SVG blips | Inlined as data URIs — the output file is self-contained. |
 | Fully rendered | Tables | Merged cells, borders, tableStyles banding. |
 | Fully rendered | Groups and connectors | Group child transforms composed. |
 | Fully rendered | Speaker notes, p14 sections, hidden-slide flags | Rendered as metadata in the output. |
 | Fully rendered | Timing and transitions | Parsed and embedded as per-slide JSON data in the HTML — recorded, not played. |
+| Fully rendered | Custom geometry (`custGeom`) path space | Declared `a:path` w/h normalizes into the px extent — the path fills its box (06-04); empty path w/h stays raw. |
+| Fully rendered | Line dash presets (`prstDash`) | Preset dash ratios scale with the stroke width (06-02). |
+| Fully rendered | Shape style references (`p:style`) | fillRef/lnRef resolve through the theme fmtScheme as the lowest layer of the fill cascade — no silent gap (06-05). |
 | Approximated | Charts | Rendered as minimal SVG from the **cached** values stored in the pptx (not recomputed from the workbook). |
 | Approximated | Exotic preset geometries | Not in the preset set → bounding-box rectangle. bentConnector3 and the reference deck's census presets are real paths (05-03). |
 | Approximated | Compound lines | Simplified to single-stroke. |
 | Approximated | Scatter charts | Plotted by rank, not by value axis. |
 | Approximated | Vertical-text variants | vert/vert270/eaVert/mongolianVert map to writing-mode; WordArt stacked modes approximated (upright stacking). |
-| Approximated | Line spacing (a:spcPct) | Mapped against a 1.2 natural-line constant; residual drift under font substitution is the documented floor. |
+| Approximated | Line spacing (a:spcPct) | Mapped against the 1.2 NATURAL_LINE constant — font-metric ratios only; the half-leading model's CONTENT_AREA input is 1.0 (06-03). Residual drift under font substitution is the documented floor. |
+| Approximated | Text placement (anchoring, tight boxes, list markers) | ctr/b boxes compensate the modeled half-leading; tight boxes clamp overflow at a font-metric ratio; bullet markers hang at the authored box edge (scoped ul/ol reset) — all 06-03. Residual: the substituted font-metric floor. |
 | Deferred | EMF/WMF images | Placeholder emitted; `unsupported` diagnostic. |
 | Deferred | TIFF images | Placeholder emitted; `unsupported` diagnostic. |
 | Deferred | EOT embedded fonts | Placeholder; text renders in fallback fonts. |
@@ -48,3 +52,14 @@ Local renders use browser-available fonts (no installs, no embedding —
 phase-05 decision); the ground-truth PDF is itself a substituted render, so
 pixel-exact text was never the contract; image-diff thresholds sit above the
 measured floor.
+
+## Footer band note
+
+The footer band and page-number corner are accepted drift (phase-05
+decision 9): the PDF renderer's own footer paint is not the target. The
+reference deck's footer rule emits its authored `a:ext` width verbatim
+(geomOf reads the extent — no fallback constant); where the PDF's own
+render stops ~140 px short of the authored full-bleed width, the tail is
+accepted drift per the pre-signed phase-06 decision 5 — pending review's
+authored-extent confirmation (cx="12192000" expected), never a tuned
+constant.

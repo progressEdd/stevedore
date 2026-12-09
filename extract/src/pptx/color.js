@@ -8,9 +8,20 @@
 // Handles a:srgbClr, a:sysClr, a:schemeClr (through the master's p:clrMap),
 // and a:prstClr, then applies every transform child in document order.
 
+import { XNode } from '../util/xml.js';
+
 // ---- base conversions (displayed once, reused everywhere) ----
 
 function hexToRgb(h) { return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+
+// (06-05) synthetic a:srgbClr slot carrying a PRE-RESOLVED hex — the
+// phClr source for style-matrix entries (the p:style ref's own color,
+// its transforms already applied by the style resolver).
+export function srgbNode(hex) {
+  const node = new XNode('a:srgbClr');
+  node.attrs = { val: hex };
+  return { node };
+}
 
 function rgbToHex([r, g, b]) {
   return [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
@@ -91,6 +102,15 @@ function baseColor(node, ctx) {
     }
     case 'a:schemeClr': {
       const val = node.attr('val', '');
+      // (06-05) phClr — the style-matrix placeholder: resolves to the
+      // p:style ref's own (pre-resolved) color via ctx.styleColor; the
+      // matrix entry's transforms (children of THIS node) then apply on
+      // top through resolveColor's normal pipeline.
+      if (val === 'phClr') {
+        const rgb = ctx?.styleColor?.node ? baseColor(ctx.styleColor.node, ctx) : null;
+        if (!rgb) { ctx.diag.add('approx', 'phClr without a style color'); return null; }
+        return rgb;
+      }
       const scheme = ctx.theme?.clrScheme ?? {};
       const map = ctx.theme?.clrMap ?? {};
       // clrMap direction: a scheme name that equals a clrMap *value* like

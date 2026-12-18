@@ -1,3 +1,7 @@
+---
+map-impact: none   # none | drift | planned — this research's impact on the codebase map
+---
+
 # Phase <NN-slug> Research
 
 **Researched:** <YYYY-MM-DD> — background run <run-id, or "inline">

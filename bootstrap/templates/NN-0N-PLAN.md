@@ -1,7 +1,7 @@
 ---
 wave: <N>
 depends_on: [<plan-ids this plan requires, e.g. "01-01", or [] >]
-target: <branch this plan's executor forks from and merges back into, e.g. "master" — omitted means master>
+target: <the phase's ONE landing branch — every plan of the phase carries the SAME value; master unless the phase declares otherwise>
 ---
 
 # Plan <NN-YY>: <title>
@@ -46,11 +46,13 @@ Before declaring this plan complete:
 
 <!--
 wave/depends_on carry the phase's LOGICAL order — /skill:implement executes
-the phase's plans sequentially in that order (one executor at a time, one
-temp worktree per target branch); target names the branch whose per-target
-agent worktree the plan's executor works in and that the phase merges back
-into at its merge point. All three are precomputed at plan time —
-/skill:implement reads them from this frontmatter, no runtime analysis.
+the phase's plans sequentially in that order (one executor at a time).
+target names the phase's ONE landing branch: every plan of a phase carries
+the SAME target (one branch, one PR per phase — todo 14); a mixed-target
+phase is refused visibly by the machinery, never silently honored. No two
+plans of a phase share a wave — sequence them with depends_on. All three
+are precomputed at plan time — /skill:implement reads them from this
+frontmatter, no runtime analysis.
 Each plan's executor walks the task sections in order, commits each task
 atomically inside the phase's per-target worktree, and writes NN-YY-SUMMARY.md
 next to this file on completion.

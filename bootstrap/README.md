@@ -30,7 +30,7 @@ Yes: edit `github.*` in `<state>/config.json` (or rerun `/skill:bootstrap` and p
 Absent = default. The file only exists when you chose something non-default (a custom state dir or model tiers). No choices made, no file written.
 
 **Does bootstrap work outside pi?**
-Yes — step 3b asks which harness you run: pi, opencode, hermes, cursor, codex, claude, gemini, github copilot, or a custom directory. `scripts/wire-agents.sh` wires the personas in that harness's native format (straight copy, injected `mode: subagent`, or TOML), with repair semantics throughout — a missing agents dir is created, identical files are skipped, a modified one is never silently overwritten. Hermes has no agents dir, so bootstrap reports and skips, pointing at `~/.hermes/config.yaml` profiles.
+Yes — step 3b asks which harness you run: pi, opencode, hermes, cursor, codex, claude, gemini, github copilot, or a custom directory. `scripts/wire-agents.sh` wires the personas in that harness's native format (straight copy, injected `mode: subagent`, or TOML), with repair semantics throughout — a missing agents dir is created, identical files are skipped, a modified one is never silently overwritten. Hermes has no agents dir, so bootstrap reports and skips, pointing at `~/.hermes/config.yaml` profiles. On Claude Code, bootstrap also surfaces the permission allow-rules snippet headless dispatches need — apply it by hand (`.claude/settings.json` or the gitignored `.claude/settings.local.json`) or via `/permissions`; the wizard never writes it (auto mode blocks agent-side writes anyway).
 
 **Will rerunning break my planning files?**
 No. A rerun detects existing state, reports what's missing, and offers to create only the gaps. Existing files are never overwritten.
@@ -45,11 +45,11 @@ One law covers every key: **absent = its documented default** (JSON can't carry 
 |---|---|---|
 | `workflow.research` | `true` (enabled) | background research during `/skill:define` |
 | `workflow.ui_phase` | `false` — **always written explicitly at setup** (exception #1) | UI-spec grilling round per phase |
-| `workflow.ui_safety_gate` | `true` (enabled) | confirmation gate before UI changes |
 | `runs.mode` | auto-detect: `worktrees` iff `git worktree list` reports a linked worktree, else `branch` | where executor work contexts live |
 | `runs.dir` | `${TMPDIR:-/tmp}/shippEdd` | runs home — markers, logs, prompts, run worktrees (repo-relative or absolute) |
-| `runs.absolute_paths` | `false` (repo-relative receipts) | print absolute paths in receipts/`--status` |
+| `runs.absolute_paths` | `false` (repo-relative receipts) | print absolute paths in receipts/`--status` — otherwise paths print repo-relative inside the repo, `~/…` under the home directory, absolute elsewhere (todo 16) |
 | `disposition` | `pr` | how merge-back lands work: `pr` (push + `gh pr create`, receipt fallback) or `auto-merge` (local merge) |
+| `harness` | `pi` | which harness `dispatch.sh` spawns headlessly for background runs (prompt on stdin; log/markers/PID unchanged — todo 21): **pi** verified live, spawned in JSON mode so `--status` renders the live readout; **claude** (`claude -p`) — prompt-on-stdin verified live on a harness=claude host, `--model` passes through, and per-role `--allowedTools` permission flags ride every dispatch (CCS-03/06), but headless runs still need the user-applied allow rules bootstrap surfaces at its confirmation gate (hand-apply into `.claude/settings.json` / `.claude/settings.local.json`, or `/permissions` — Claude Code auto mode blocks any agent-side settings write); **codex** (`codex exec -`), **omp** (`omp -p`) — experimental (best-hypothesis invocations, unverified; a missing binary is a loud receipt naming the hand-run command); the other bootstrap harness tokens (opencode, hermes, cursor, gemini, github-copilot, custom) have no headless verb and are refused loudly at dispatch. Written by bootstrap only for a named non-pi choice |
 | `archive_cadence` | `5` | review's ship step offers the RELEASES.md history prune whenever the shipped-phase count hits a multiple of this — ROADMAP clears to live content, superseded REQUIREMENTS versions ride under the release entry, `phases/` folders are never pruned |
 | `github.mirror` | `false` (off) — **opt-in: absent means OFF** (exception #2; the mirror is documentation on top of local markdown, never a source of truth) | the GitHub issues mirror |
 | `github.host` | `github.com` | GitHub host (`*.ghe.com` subdomains use `GH_TOKEN`; a GHES host uses `GH_ENTERPRISE_TOKEN`) |
@@ -59,6 +59,8 @@ One law covers every key: **absent = its documented default** (JSON can't carry 
 | `github.token_env` | none | headless/CI escape hatch: names an env var holding the token — a NAME, never a secret value. No secret ever lives in the repo |
 
 The old v1 key `github.mirror_issues` (a shipped-audit issue) is superseded by `github.mirror` — review's ship step now posts the verification verdict on the phase's parent issue and closes the mirror tree.
+
+**Retired key: `workflow.ui_safety_gate`** (retired phase 08, todo 18). It was declared but never consumed — UI safety is the confirmation every grilling round already ends with. Bootstrap no longer writes it (the recommended preset is research ON · UI phase OFF; `workflow.research` stays ON by default — absent = enabled). Existing configs' stale keys are silently ignored, and a bootstrap rerun adds a `retired` note to the config. Never re-add the key.
 
 **`.pi/planning.json`** (harness-level, repo root): `state_dir` (only when ≠ `.planning`) and `models.<role>` overrides (only changed roles). Absent file = all defaults.
 
@@ -70,7 +72,7 @@ The old v1 key `github.mirror_issues` (a shipped-audit issue) is superseded by `
 - The state dir contains `ROADMAP.md`, `STATE.md`, `REQUIREMENTS.md`, `config.json`, `README.md`, `todos/`, and `codebase/` (4 stubs) — phase templates live in the skill's `bootstrap/templates/`, never in the state dir.
 - `AGENTS.md` gained a `## Workflow` block naming the state dir and the "phases advance only via explicit skills" rule — with all prior content intact.
 - `.pi/planning.json` exists only if a non-default choice was made.
-- The state dir's `config.json` carries only non-default keys — every absent key has a documented default (`runs.mode`, `runs.dir`, `runs.absolute_paths`, `disposition`).
+- The state dir's `config.json` carries only non-default keys — every absent key has a documented default (`runs.mode`, `runs.dir`, `runs.absolute_paths`, `disposition`, `harness`) — and no `ui_safety_gate` (retired).
 - `scripts/wire-agents.sh <harness> --dry-run` prints the target dir, a per-persona action, and any conversion — without writing anything; a real run lands all four personas in that harness's project agent dir.
 - Rerunning `/skill:bootstrap` offers verify/repair and writes nothing you already wrote.
 

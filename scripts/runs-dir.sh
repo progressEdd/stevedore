@@ -7,10 +7,11 @@
 # Usage: runs-dir.sh <what>   — prints exactly one line:
 #   home          the runs home (markers, logs, prompt files, ledgers), absolute
 #   mode          work-context mode: "worktrees" | "branch"
-#   worktree-base the dir agent worktrees are created under (worktrees mode), absolute
+#   worktree-base the dir run worktrees are created under (worktrees mode; shippEdd/<kind>/phase-… worktrees mirror their branch path), absolute
 #   display       "relative" | "absolute" — how receipts and docs print paths
 #   disposition   "pr" | "auto-merge" — how merge-back lands finished work
 #   archive-cadence  N — review's archive offer fires every N shipped phases
+#   harness       the harness dispatch.sh spawns headlessly — absent = pi (todo 21)
 #
 # Documented defaults (absent config): home ${TMPDIR:-/tmp}/shippEdd; mode
 # auto-detect (worktrees iff git worktree list reports a linked worktree, else
@@ -41,6 +42,11 @@ archive_cadence_cfg() {  # top-level "archive_cadence" — review's archive-offe
   [ -f "$root/$state/config.json" ] || return 0
   grep -o '"archive_cadence"[[:space:]]*:[[:space:]]*[0-9][0-9]*' "$root/$state/config.json" \
     | head -n1 | sed -e 's/^[^:]*://' -e 's/[[:space:]]//g' || true
+}
+harness_cfg() {  # top-level "harness" — which harness dispatch spawns headlessly (todo 21)
+  [ -f "$root/$state/config.json" ] || return 0
+  grep -o '"harness"[[:space:]]*:[[:space:]]*"[^"]*"' "$root/$state/config.json" \
+    | head -n1 | sed -e 's/^[^:]*://' -e 's/[[:space:]]*"//' -e 's/"$//' || true
 }
 
 mode_cfg="$(runs_cfg mode)"
@@ -96,5 +102,19 @@ case "${1:?usage: runs-dir.sh home|mode|worktree-base|display|disposition|archiv
     c="$(archive_cadence_cfg)"
     case "${c:-}" in ''|0|*[!0-9]*) c=5 ;; esac   # absent, 0, or garbage = documented default 5 (decision 8)
     printf '%s\n' "$c" ;;
-  *) echo "unknown query: $1 (want home|mode|worktree-base|display|disposition|archive-cadence)" >&2; exit 1 ;;
+  harness)
+    # Loud on a corrupt config (gh-mirror's law — a silent harness=pi from a
+    # broken file is banned); only this query guards: the other queries keep
+    # their documented absent-means-default silence (unchanged behavior).
+    if [ -f "$root/$state/config.json" ]; then
+      o="$(grep -o '{' "$root/$state/config.json" | wc -l || true)"   # 08-06 deviation: pipefail+set -e would kill the script at a brace-less file before the loud message
+      c="$(grep -o '}' "$root/$state/config.json" | wc -l || true)"
+      if [ "$o" -eq 0 ] || [ "$o" -ne "$c" ]; then
+        echo "runs-dir: $state/config.json exists but is unreadable or not JSON — the harness query refuses to guess (fix the file or remove the harness key; absent = pi)" >&2
+        exit 1
+      fi
+    fi
+    h="$(harness_cfg)"
+    printf '%s\n' "${h:-pi}" ;;
+  *) echo "unknown query: $1 (want home|mode|worktree-base|display|disposition|archive-cadence|harness)" >&2; exit 1 ;;
 esac

@@ -31,7 +31,7 @@ Then stop.
 
 Gather, in order — everything is a fact off the disk:
 
-1. **Runs**: `bash .agents/skills/shippEdd/scripts/dispatch.sh --status` — scans the runs home (config-driven; default `${TMPDIR:-/tmp}/shippEdd`) — one line per marker: id, state, PID, alive/dead, log size.
+1. **Runs**: `bash .agents/skills/shippEdd/scripts/dispatch.sh --status` — scans the runs home (config-driven; default `${TMPDIR:-/tmp}/shippEdd`) — one line per marker: id, state, PID, alive/dead, log size — plus the live readout (todo 20) under each: the run's task, its rolling tool-call log, and its turns/tokens/ctx/$/model footer when the harness's log carries them.
 2. **STATE.md** — `next_action`, `progress`, the phase named in the body (advisory only, rule 2).
 3. **ROADMAP.md** — `## Next up`, the phase checkboxes under `## Phases`, the target phase's `Plans:` list.
 4. **Live phases** — directories under `<state>/phases/` (every entry is a phase folder; the schema keeps no other kind).

@@ -18,7 +18,7 @@ Before writing anything, read every input the dispatch prompt names, typically:
 2. `<state>/phases/<NN>-<slug>/<NN>-RESEARCH.md` — if present: findings, recommendations, risks.
 3. `.agents/skills/shippEdd/bootstrap/templates/NN-0N-PLAN.md` — the skill's plan template you instantiate (nothing scaffolds a copy in the phase dir).
 4. `<state>/ROADMAP.md` — this phase's goal, requirements, success criteria.
-5. `<state>/codebase/*.md` — the codebase map, if present; plus the repo's `AGENTS.md` if present. Grep, find, and ls the repo itself whenever a plan must integrate with existing code — embed the interfaces and patterns executors will need so they don't have to hunt for them.
+5. `<state>/codebase/*.md` — the codebase map, if present and filled (an unfilled `**Mapped:**` stub means absent); plus the repo's `AGENTS.md` if present. Grep, find, and ls the repo itself whenever a plan must integrate with existing code — embed the interfaces and patterns executors will need so they don't have to hunt for them.
 
 If an input the prompt names is missing or unreadable, stop and report it. Do not proceed on guesses.
 
@@ -61,7 +61,7 @@ Compute across plans and write into frontmatter — the executor reads these num
 
 - `depends_on: []` → `wave: 1`
 - otherwise `wave:` = max(wave of each dependency) + 1
-- `target:` names the branch each plan's executor forks its worktree from and merges back into — the repo's default branch (usually `master`) unless the phase says otherwise; two plans with the same target never share a wave (sequence them with `depends_on`).
+- **One landing branch per phase** (todo 14): every plan of a phase carries the SAME `target` — the branch its CONTEXT declares, the repo's default branch (usually `master`) unless the phase says otherwise. Never split targets within a phase: a phase accumulates on one branch and merge-back opens ONE PR at phase end; mixed-target plan sets are refused at dispatch. No two plans of a phase share a wave — sequence them with `depends_on` (execution is one plan at a time in wave order).
 
 Plan IDs are the `NN-YY` filename stems (`01-01`, `01-02`); `depends_on` lists those IDs.
 

@@ -8,7 +8,7 @@ One loop, travelled once per phase: **define → implement → review → define
 
 - **/skill:bootstrap** — creates the state dir, skeleton, toggles, model tiers. *Go there when* no state dir exists yet — or to repair the skeleton / change a setting (idempotent: fills gaps, never overwrites).
 - **/skill:define** — grills the phase into decisions (CONTEXT.md), dispatches background research, returns approved plan files. *Go there when* the roadmap's next phase isn't planned yet: no decisions on file, no plan files, or a replan is wanted.
-- **/skill:implement** — runs approved plans as background waves, one detached executor per plan in its own agent worktree, then merges every agent branch back into its target in plan order. *Go there when* plans are approved and not every plan has a `NN-YY-SUMMARY.md` with `status: complete` (or a recorded skip).
+- **/skill:implement** — runs approved plans as background waves, one detached executor per plan in the phase's single implement worktree (branch `shippedd/implement/phase-<NN>-<slug>`), merged back once at phase end into the landing branch. *Go there when* plans are approved and not every plan has a `NN-YY-SUMMARY.md` with `status: complete` (or a recorded skip).
 - **/skill:review** — verifies coverage with a fresh-context verifier, walks gaps into fix plans, and ships when green: commits, ticks the roadmap, optional PR. *Go there when* every plan of the phase has a completed SUMMARY — and again after any gap-fix loop.
 
 ## On-ramps

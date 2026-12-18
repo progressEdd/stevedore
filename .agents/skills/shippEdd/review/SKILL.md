@@ -1,12 +1,12 @@
 ---
 name: review
-description: Verifies the executed phase with a fresh-context verifier subagent (requirement, decision, and task coverage — actually run), walks any gaps into fix plans via the planner, and ships when green — commit, optional PR, tick the roadmap. Run /skill:review after /skill:implement finishes all plans.
+description: Verifies the executed phase with a fresh-context verifier subagent (requirement, decision, and task coverage — actually run), walks any gaps into fix plans via the planner, and ships when green — commit, graduate the promoted todos, compose the phase PR's final body (Summary / Evidence / Merge Danger), tick the roadmap. Run /skill:review after /skill:implement finishes all plans.
 disable-model-invocation: true
 ---
 
 # shippEdd review — verify it, then ship it
 
-You are the orchestrator for the verify→ship half of the phase loop. You dispatch a fresh-context verifier to coverage-check the executed phase, read its report, and — this is your second half — when the verdict is green, ship in the same breath: commit the state dir, tick the roadmap, optionally push and open a PR. Between those halves sits the gap loop: gaps become fix plans written by the planner and executed by `/skill:implement`; you re-verify after. You are the only skill allowed to touch git remotely or mutate roadmap history.
+You are the orchestrator for the verify→ship half of the phase loop. You dispatch a fresh-context verifier to coverage-check the executed phase, read its report, and — this is your second half — when the verdict is green, ship in the same breath: commit the state dir, graduate the phase's promoted todos, compose the final body of the phase's single PR (merge-back opened it at phase end), tick the roadmap. Between those halves sits the gap loop: gaps become fix plans written by the planner and executed by `/skill:implement`; you re-verify after. You are the only skill allowed to touch git remotely or mutate roadmap history.
 
 `<state>` is the workflow state dir resolved in step 0; all other paths are relative to it or to the repo root. This skill is self-contained: dispatch runs through the suite's shared scripts at `.agents/skills/shippEdd/scripts/` (repo-relative). Gap fixes route through implement's wave/merge-back machinery, never through review.
 
@@ -25,7 +25,7 @@ You are the orchestrator for the verify→ship half of the phase loop. You dispa
 
 4. **Gaps route through implement** — a gap becomes a fix plan (`NN-FX1-PLAN.md`, …) that `/skill:implement` dispatches and merges back like any wave; then the user re-runs `/skill:review` to re-verify. Keeping fixes out of review keeps the judge out of the implementation.
 5. **Ship is gated** — shipping happens only on `## VERIFICATION PASSED` with zero unaccepted gaps. A gap the user explicitly accepts, with a reason, is recorded in VERIFICATION.md under `## Accepted gaps` and stops counting against the gate.
-6. **Review owns the ship-time git surface** — commit tracked state-dir changes, tick ROADMAP, and (only if `gh` and a remote exist) push/PR/audit issue. Whether the state dir is tracked was bootstrap's decision: test with `git check-ignore`, never force-add an ignored state dir.
+6. **Review owns the ship-time git surface** — commit tracked state-dir changes, tick ROADMAP, and (only if `gh` and a remote exist) compose the phase PR's final body and run the mirror sweep. Review NEVER merges the PR and never opens a second one — the user's merge is the final review gate (todo 17, decision 12). Whether the state dir is tracked was bootstrap's decision: test with `git check-ignore`, never force-add an ignored state dir.
 7. **Recommend and stop** — nothing auto-fires. The skill ends by naming the next command (`/skill:implement`, `/skill:define`, or `/skill:todo`). Never run it yourself.
 
 ## Step 0 — resolve the state dir
@@ -85,13 +85,13 @@ Artifact: write <state>/phases/<NN>-<slug>/VERIFICATION.md from the skill's temp
 ## Completion contract
 1. Write the artifact named above, fully, per its template.
 2. Then run: mv <run dir>/<id>.running <run dir>/<id>.done   (the phase run dir: <runs home>/<NN>-<slug>/)
-3. If you cannot complete: mv the marker to .failed and append a one-line reason to the marker file.
+3. If you cannot complete: mv the marker to .failed and append a one-line reason to the marker file. A harness permission denial (a write or Bash call refused) is a cannot-complete: never try to write your own permission rules — auto mode blocks that; reason `permission denial: <the refused call>`. If even this mv is denied, leave the marker — the watcher's denial scan flips it (CCS-05).
 Your final message must end with the sentinel: ## VERIFICATION PASSED (or ## VERIFICATION FAILED / ## VERIFICATION BLOCKED)
 ```
 
 Substitute the state dir, phase, REQ-IDs, and run id into every path — keep every path repo-relative (no absolute paths; the detached run starts at the repo root, so relative paths resolve and nothing machine-specific lands in the run dir). The completion contract is canonical — copied verbatim from the define skill's, with only the run id, the `mv` paths, and the sentinel names substituted. If `.pi/agents/verifier.md` is not installed, stop and say so — the framework's personas travel in `.pi/agents/`.
 
-Dispatch with `bash .agents/skills/shippEdd/scripts/dispatch.sh <id> $home/<NN>-<slug>/<id>.prompt.md --state-dir $home/<NN>-<slug>`, passing `--model <id>` **only if** `.pi/planning.json` has a `models.verifier` entry naming a concrete model id — an absent key (or a tier word like "strong", which is not a model id) means inherit the session default.
+Dispatch with `bash .agents/skills/shippEdd/scripts/dispatch.sh <id> $home/<NN>-<slug>/<id>.prompt.md --state-dir $home/<NN>-<slug> --role verifier`, passing `--model <id>` **only if** `.pi/planning.json` has a `models.verifier` entry naming a concrete model id — an absent key (or a tier word like "strong", which is not a model id) means inherit the session default.
 
 Report dispatch.sh's output line to the user verbatim, e.g.:
 
@@ -177,8 +177,10 @@ Runs only on `## VERIFICATION PASSED` or "every gap accepted" — never with an 
 1. **Commit the state dir** (iff tracked). Transient dispatch state lives under the runs home — never in the repo — so there is nothing to clear. `git check-ignore -q <state>` — exit 0 means ignored: skip silently, bootstrap's git policy already decided, never force-add. Otherwise `git add -- <state>` and, if anything staged, `git commit -m "chore(<NN>-<slug>): verification + phase artifacts"`.
 2. **ROADMAP** — tick the phase checkbox (`- [ ] **Phase <NN>:` → `- [x]`), tick its `Plans:` checkboxes, update its Progress-table row (`<N>/<N>`, `Shipped`, today's date), and advance `## Next up` to the next unchecked phase — or write `**none — roadmap complete**`.
 3. **STATE.md** — frontmatter: `next_action: /skill:define`, `progress: shipped`. Body: the phase, `shipped — <verdict line; accepted gaps if any>`, and the next phase (or "roadmap complete").
-4. **Commit the ship mutations** — same tracked check as (1): `git add -- <state>` and, if anything staged, `git commit -m "chore(<NN>-<slug>): ship — tick roadmap"`.
-5. **Archive offer (cadence-gated, suggested — never automatic)** — after the roadmap tick (step 2), count the shipped phases and offer the history prune when the cadence hits:
+3b. **REQUIREMENTS.md flip — the phase's rows go Complete.** The phase's REQ rows are the IDs on ROADMAP's `Requirements:` line for this phase (e.g. `GAP-01 … GAP-08`, plus any `REM-` rows the research digest minted). Flip each row's Status cell to `Complete` in `<state>/REQUIREMENTS.md` (`Pending` or `In progress` → `Complete`) — the verifier's requirement coverage in VERIFICATION.md is the evidence a row may flip, and ship only runs on a green (or fully accepted) verdict, so every row flips; a row tied to an accepted gap flips too (the acceptance lives in VERIFICATION.md, not here). An ID the file doesn't carry (a hand-rolled state dir) is skipped with a one-line note in the receipt — never invented. The flip rides the item-5 ship-mutations commit.
+4. **Todo graduation — the ship's sweep** (todo-lifecycle rework, decision 17). Read BOTH sources: the phase's `<NN>-CONTEXT.md` header — it carries `**Todos:** <ids>` iff `/skill:todo` promoted this phase — and the phase's `### Phase <NN>:` details block in `<state>/ROADMAP.md`, whose provenance line ("minted from banked todos 22–24", "promoted from todos 09 + 10") records the same linkage for define-minted phases. Union the ids from both sources and dedupe; a phase whose sources are both silent graduates nothing (skip, say `—` in the receipt). Expand the ids (a range like `14–21` or a comma list like `01, 04`), then for each id: `mkdir -p <state>/todos/done/` (once) and `mv <state>/todos/pending/<id>-<slug>.md <state>/todos/done/` — filename unchanged. `todos/done/` means delivered-by-a-shipped-phase: todos stay in `todos/pending/` for the phase's whole life — through planning, execution, gap loops, and FX re-opens — and only this green-ship sweep moves them. Accepted gaps don't hold a todo back (it moves, and the receipt notes the acceptance); a file already gone (moved by hand, or the id was never banked) is skipped silently. The moves ride the item-5 ship-mutations commit.
+5. **Commit the ship mutations** — same tracked check as (1): `git add -- <state>` and, if anything staged, `git commit -m "chore(<NN>-<slug>): ship — tick roadmap"`.
+6. **Archive offer (cadence-gated, suggested — never automatic)** — after the roadmap tick (step 2), count the shipped phases and offer the history prune when the cadence hits:
 
    ```bash
    shipped="$(grep -c '^- \[x\] \*\*Phase' <state>/ROADMAP.md)"
@@ -193,7 +195,7 @@ Runs only on `## VERIFICATION PASSED` or "every gap accepted" — never with an 
        2. no — skip this ship; the offer returns at the next cadence hit
    ```
 
-   On **no** — nothing changes; say one line (`archive offer declined — returns at <next multiple> shipped phases`) and continue at step 6.
+   On **no** — nothing changes; say one line (`archive offer declined — returns at <next multiple> shipped phases`) and continue at step 7.
 
    On **yes** — the sweep touches `<state>/ROADMAP.md`, `<state>/REQUIREMENTS.md`, and `<state>/RELEASES.md` ONLY. phases/ folders are never pruned or moved; STATE.md and config.json stay as they are.
 
@@ -206,6 +208,7 @@ Runs only on `## VERIFICATION PASSED` or "every gap accepted" — never with an 
       Master landing SHA — era-aware, first hit wins, newest match (the `merge_sha()` chain law from `scripts/gh-mirror.sh`, at phase granularity — 07-RESEARCH Q1):
 
       ```bash
+      git log master --merges --grep "merge(shippedd/implement/phase-<NN>-<slug>)" -1 --format='%h %cI %s'  # phase 10+ era (the implement-branch bubble)
       git log master --merges --grep "merge(<NN>-<slug>/" -1 --format='%h %cI %s'         # per-phase / per-plan gate bubbles (phases 03+; the newest closes the phase)
       git log master --merges --grep "agent/<NN>-<slug>/master" -1 --format='%h %cI %s'   # PR-disposition landings (phase 06+ era)
       git log master --grep "(<NN>-" -1 --format='%h %cI %s'                              # conventional plan-id commits (phases 01/02, linear era)
@@ -213,7 +216,7 @@ Runs only on `## VERIFICATION PASSED` or "every gap accepted" — never with an 
       ```
 
       An unresolved phase is recorded as `not resolvable from git history` — never guessed, never hand-injected.
-   2. **Append the release entry** to `<state>/RELEASES.md` (create the file with a `# Releases: shippEdd` header if absent) as the next `## Release R<k> — <YYYY-MM-DD>` heading, where `k` = the number of existing `## Release` headings + 1 and the date is today's:
+   2. **Append the release entry** to `<state>/RELEASES.md` (create the file with a `# Releases: <project-name>` header if absent — `<project-name>` derived from ROADMAP's `# Roadmap: <name>` H1: `name="$(sed -n 's/^# Roadmap: //p' <state>/ROADMAP.md | head -n1)"`; never hardcoded, never invented — an unfilled template placeholder passes through as-is) as the next `## Release R<k> — <YYYY-MM-DD>` heading, where `k` = the number of existing `## Release` headings + 1 and the date is today's:
 
       ```markdown
       ## Release R<k> — <YYYY-MM-DD>
@@ -232,29 +235,23 @@ Runs only on `## VERIFICATION PASSED` or "every gap accepted" — never with an 
       </details>
       ```
    3. **Clear ROADMAP to live content only**: delete every ticked `- [x] **Phase` line under `## Phases` (keep unchecked ones); delete every archived phase's `### Phase <NN>:` details block under `## Phase details` (keep live phases' blocks, including their `Plans:` lists); keep only unshipped rows in the `## Progress` table. `## Overview`, `## Next up`, and the conventions comment stay.
-   4. **Fold REQUIREMENTS.md**: keep the `# Requirements: shippEdd` header and the current (highest) `## v<k> requirements` section in place, verbatim; every earlier `## v<j> requirements` section moves verbatim into the release entry's details block (step 2).
+   4. **Fold REQUIREMENTS.md**: keep the `# Requirements: <project-name>` header (whatever project name the file already carries — verbatim, never rewritten) and the current (highest) `## v<k> requirements` section in place, verbatim; every earlier `## v<j> requirements` section moves verbatim into the release entry's details block (step 2).
    5. **Commit** (same tracked check as step 1): `git add -- <state>` and, if anything staged, `git commit -m "chore(<NN>-<slug>): archive — release R<k>, ROADMAP pruned to live content"`. Report one line: `archive R<k> — phases <first>..<last> → RELEASES.md`.
-6. **Push / PR** — gated on disposition and change scope, not tooling alone. Resolve the disposition with `bash .agents/skills/shippEdd/scripts/runs-dir.sh disposition` (absent key = `pr` — the same resolver merge-back uses), and the ship's change scope — the paths outside `<state>/` across this phase's commits on the current branch:
+7. **Phase PR body** (todo 17, decisions 10 + 12) — iff the disposition is `pr` (resolve with `bash .agents/skills/shippEdd/scripts/runs-dir.sh disposition` — absent key = `pr`): the phase's single PR was opened by merge-back at phase end; ship composes its final body by EDITING that PR — never creating a second one, never merging it (the user's merge is the final review gate; ship completes with the PR open). `<target>` is the phase's landing branch (every plan's `target` frontmatter — one branch per phase). Locate the PR:
 
    ```bash
-   base="$(git log --grep 'ship — tick roadmap' --format=%H | sed -n 2p)"      # the PREVIOUS phase's ship commit (this phase's own was just made in step 4)
-   [ -n "$base" ] || base="$(git rev-list --max-parents=0 HEAD | tail -n1)"    # first-ever phase: the root commit
-   git diff --name-only "$base"..HEAD -- . ":(exclude)$state"
+   gh pr view "shippedd/implement/phase-<NN>-<slug>" --json url -q .url
    ```
 
-   **Offer the PR question iff the disposition is `pr` AND the scope is non-empty** — planning rides the push; code-carrying ships get PR treatment. Tooling facts shape the recommendation, never the gate: no `git remote` → recommend "neither"; `gh` absent or unauthenticated but a remote exists → recommend "just push":
+   - **PR located** — compose the final body per this skill's `review/pr-format.md` (Summary / Evidence / Merge Danger), building from the phase's products: the SUMMARYs (what changed — the Summary view), VERIFICATION.md (the verdict, its counts, before/after evidence pairs), and the takeaways body merge-back left as the starting draft. PRESERVE the existing body's `Closes #N` lines verbatim — the mirror's plan issues close when the user merges. Write the body to a scratch file, then:
 
-   ```
-   ❓ Push and open a PR for this phase?
-     ➡️ 1. create PR — push the branch and open a pull request; body = the phase digest
-       2. just push — push the branch, no PR
-       3. neither — leave the commits local
-   ```
+     ```bash
+     gh pr edit "shippedd/implement/phase-<NN>-<slug>" --title "Phase <NN>-<slug>: <goal>" --body-file <scratch file>
+     ```
 
-   The **phase digest** (PR title/body) is built from the phase's SUMMARY files (frontmatter `provides` + Accomplishments) plus the verification verdict (the counts and any accepted gaps). Title: `Phase <NN>-<slug>: <goal>`.
-
-   **Otherwise** (disposition `auto-merge`, or a docs-only ship — empty scope): push-first, no question. If `git remote` is empty: one line — "no git remote — commits stay local". Else push the branch (`git push <remote> <branch>`) and report one line — `pushed <branch> — no PR offered (<docs-only ship | disposition auto-merge>)`.
-7. **Mirror ship sweep** — iff `<state>/config.json` has `"github": { "mirror": true }` (absent = off): run
+   - **No PR to edit** (merge-back left a `PR unavailable: …` receipt — no gh, no remote, or the push failed; or the PR was already hand-merged) — relay ONE line naming the situation and the hand-run command from merge-back's receipt; nothing blocks the ship.
+   - **disposition `auto-merge`** — no PR exists by design; skip silently.
+8. **Mirror ship sweep** — iff `<state>/config.json` has `"github": { "mirror": true }` (absent = off): run
 
    ```
    bash .agents/skills/shippEdd/scripts/gh-mirror.sh <state> <NN> <slug> ship --verdict "<the one-line verdict from VERIFICATION.md>"
@@ -267,8 +264,9 @@ Then present the **ship receipt**:
 ```
 Phase <NN>-<slug> — shipped
   commits   <k> (the phase's merge and docs commits)
+  todos     <ids moved to todos/done/ — e.g. "14–21 → todos/done/", or "—">
   archive   <"R<k> — phases <first>..<last>", or "—">
-  PR        <url, or "— (no PR offered: <docs-only ship | disposition auto-merge>)">
+  PR        <url — final body composed (Summary / Evidence / Merge Danger); awaiting the user's merge, or "— (no PR: <reason>)">
   mirror    <"parent #<N> closed · verdict posted · milestone closed", or "—">
   next up   <next phase — start with /skill:define, or "roadmap complete">
 ```
@@ -277,7 +275,7 @@ Phase <NN>-<slug> — shipped
 
 If a next unchecked phase exists on the roadmap:
 
-> Phase `<NN>-<slug>` shipped — <one line: verdict, PR if any>. Next: `/skill:define` for `<next phase>` — in a fresh session (clear this context first; everything durable is on disk).
+> Phase `<NN>-<slug>` shipped — <one line: verdict; PR awaiting the user's merge if any>. Next: `/skill:define` for `<next phase>` — in a fresh session (clear this context first; everything durable is on disk).
 
 If the roadmap is complete:
 

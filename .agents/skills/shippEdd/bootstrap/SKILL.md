@@ -13,16 +13,17 @@ All paths below are relative to this skill's folder (`templates/`, `personas/`, 
 ## Ground rules
 
 1. **Detect, never ask** — anything readable from the repo is a fact. Only genuinely undetectable preferences become questions. (One exception: the harness question in step 3b is asked every run — wired-dir evidence may set its recommendation, never replace it.)
-2. **One question at a time**, grilling-style but short. Every question uses exactly this format:
+2. **Themed blocks, max 5 questions per turn** (todo 15). Questions are grouped by kind — state dir, harness & personas, toggles, run placement & disposition, tiers & git, GitHub mirror — and asked as numbered multi-question turns of at most 5. Announce each block first: `Block <k> of <K> — questions <a>–<b> of <N> (<theme>)`, a running count so the user always knows where they are. Every question uses exactly this format:
 
    ```
-   ❓ <question>
+   ❓ Q<k>.<n> — <question>
      ➡️ 1. <recommended answer>
        2. <option>
        3. <option>
    ```
 
-   The ➡️ line is your recommendation; the user may answer by number or free text.
+   The ➡️ line is your recommendation; the user may answer by number ("Q2.1: 1") or free text. Follow-ups (a custom path, a differing persona) extend the current block's theme; a block that would exceed 5 questions splits its remainder into the block's next turn, same theme, same count. The skip-the-wizard escape (offered after step 1) resolves every question to its ➡️ recommendation instead of asking.
+   Clarification exception (todo 24): a reply that asks for explanation rather than answering pauses the block — answer it in plain prose to coworker-explainable depth (what the choice is, why it exists, what it trades off), with no options and no new questions, then re-ask the same question in the standard format. All of the user's questions are answered before the next question battery fires; only a real answer — by number or free text that decides — settles a question.
 3. **Zero side effects before the confirmation gate** — everything above the gate is reading and asking. No file is created, modified, or committed until the user approves the complete write list (see *Confirmation gate*).
 4. **Repair, never overwrite** — existing files are read and left alone. Templates fill gaps only; `<placeholders>` inside an existing file belong to its author.
 5. **Absent = default** — write config only for non-default choices (see *Persistence rules*).
@@ -46,7 +47,30 @@ Gather all of this quietly before asking anything:
 - **Worktree topology**: `git worktree list --porcelain` — count the linked worktrees (entries after the first), and note the common folder of the first linked one (its dirname — e.g. `02-worktrees/`). Zero linked worktrees = worktree-less repo.
 - **`AGENTS.md`**: exists? already contains a `## Workflow` heading?
 
-Report a two-line summary of what you found (repo type, existing state, gh availability), then move to step 2. If this is a **rerun** (state markers already exist), jump to *Rerun behavior* instead of the fresh wizard.
+Report a two-line summary of what you found (repo type, existing state, gh availability), then — for a fresh wizard — put the whole interview up front and offer the escape (todo 15):
+
+**Block map** — setup asks ~N questions in 6 themed blocks: ① state dir (1–3) · ② harness & personas (1–3) · ③ workflow toggles (1–3) · ④ run placement & disposition (2–4) · ⑤ model tiers & git (2) · ⑥ GitHub mirror (1–4). (N is your real count from the detection facts — the numbers above are the ceiling; a block skipped by detection never fires its questions.)
+
+```
+❓ Q1.0 — Run setup how?
+  ➡️ 1. ask me — themed blocks of up to 5 questions, recommended answers pre-marked
+    2. skip the wizard — apply every recommended default, show me what was applied, point me at the docs
+```
+
+On **skip** (decision 13): no further questions are asked — every question resolves to its ➡️ recommendation (state dir `.planning` or the detected markers' recommendation; harness = step 1's wired-dir recommendation, pi on a fresh repo; toggles = recommended; placement = the detection's ➡️; disposition `pr`; tiers = defaults; git = commit; mirror = off). Walk steps 2–7 collecting those resolutions silently, then show the confirmation gate with the complete write list (ground rule 3 still holds — zero side effects before the gate), execute it, and show the applied summary:
+
+```
+Setup applied (wizard skipped — every recommended default):
+  state dir  <dir>
+  harness    <harness> — personas wired to <dir>
+  toggles    research ON · UI phase OFF
+  runs       <placement default>
+  git        state dir committed
+  mirror     off
+Change anything anytime: the Configuration reference in .agents/skills/shippEdd/bootstrap/README.md — or rerun /skill:bootstrap and change a single setting.
+```
+
+Then move to step 2. If this is a **rerun** (state markers already exist), jump to *Rerun behavior* instead of the fresh wizard.
 
 ## Step 2 — STATE DIR
 
@@ -132,6 +156,29 @@ The four subagent personas — planner, researcher, executor, verifier — power
 - **hermes** needs no follow-up: the script reports and skips — no writes, no further questions. Relay its note verbatim (it also lands in the gate): `skip    personas — hermes has no agents dir; subagents run as profiles in ~/.hermes/config.yaml`.
 - After the gate approves, run `scripts/wire-agents.sh <harness>` for real, adding `--replace <persona>` for each differing persona the user chose to replace. The script creates the agents dir if absent, skips identical files (compared as converted output), and never touches an un-replaced file.
 
+The chosen harness also lands in config (todo 21): write `"harness": "<token>"` to `<state>/config.json` when the choice is a named harness other than pi — pi is the absent default (a pi choice writes nothing; a rerun that switches back to pi removes the key). `custom` writes nothing (a custom dir has no dispatchable token). `dispatch.sh` reads the key to spawn background runs headlessly: pi verified live; claude / codex / omp experimental; the other tokens are refused loudly at dispatch — the full row lives in bootstrap/README.md's Configuration reference.
+
+**Claude Code harness — permission rules (todo 26, CCS-04; surfaced, never written).** When the chosen harness is `claude`, add this to the wiring conversation: headless `claude -p` runs start in the default permission mode — without allow rules every write and unlisted Bash call is denied mid-run, and Claude Code auto mode blocks a run from writing its own permission rules (live evidence, todo 26 — no shippEdd headless run may ever write them). shippEdd passes per-role `--allowedTools` flags at dispatch (dispatch.sh, CCS-03); this snippet is the user-applied project layer — the union of the run scopes. Show it, and tell the user to apply it by hand into `.claude/settings.json` (committed, binds everyone on the branch) or `.claude/settings.local.json` (gitignored, per-user), or review and save it via `/permissions` — the sanctioned path. Never write it yourself. Rules follow the canonical syntax: `Bash(<cmd>:*)` prefixes; `Edit(path)` covers every file-editing tool — no `Write(...)` rows; paths repo-root-relative (dispatch spawns runs from the repo root). Resolve `<state>` to the chosen state dir and `02-worktrees` to the runs worktrees folder before showing it:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(git:*)", "Bash(mv:*)", "Bash(cp:*)", "Bash(mkdir:*)", "Bash(mktemp:*)",
+      "Bash(printf:*)", "Bash(echo:*)", "Bash(python3:*)", "Bash(grep:*)", "Bash(sed:*)",
+      "Bash(awk:*)", "Bash(wc:*)", "Bash(test:*)", "Bash(find:*)", "Bash(ls:*)",
+      "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(cd:*)", "Bash(kill -0:*)",
+      "Bash(bash -n:*)",
+      "Bash(bash .agents/skills/shippEdd/scripts/state-dir.sh:*)",
+      "Bash(bash .agents/skills/shippEdd/scripts/runs-dir.sh:*)",
+      "Bash(bash .agents/skills/shippEdd/scripts/gh-mirror.sh:*)",
+      "Edit(<state>/**)",
+      "Edit(02-worktrees/**)"
+    ]
+  }
+}
+```
+
 **Custom (option 9):** the script stays deterministic — the format inspection is yours (the LLM). Ask for the directory, then:
 
 1. Read the named directory: list any existing agent-definition files and read one or two for format (plain md frontmatter? a `mode:` field? TOML? something else?).
@@ -147,13 +194,33 @@ If this skill folder has no `personas/` (a hand-rolled install), report "persona
 
 ## Step 4 — TOGGLES
 
-One question, recommended combo first:
+One breath before the question (todo 19): **research** runs background research during `/skill:define` — recommended ON because it fills the phase's factual gaps cheaply while you grill. **UI phase** adds a UI-spec grilling round per phase — recommended OFF for repos whose phases ship no UI worth specifying. (The old `ui_safety_gate` is retired: it was declared but never consumed — UI safety is the confirmation every grilling round already ends with.)
+
 ```
 ❓ Workflow toggles — go with the recommended set?
-  ➡️ 1. recommended: research ON · UI phase OFF · UI safety gate ON
+  ➡️ 1. recommended: research ON · UI phase OFF
     2. customize (I'll then ask one toggle at a time)
 ```
-Chosen values are written explicitly to `<state>/config.json` → `workflow`. (Convention: any key *absent* from config means **enabled** — but `ui_phase` defaults to off at setup, so it is always written explicitly.)
+
+**Customize** — one toggle at a time, each with the same one-breath preamble above its own question:
+
+One breath: research runs background research during `/skill:define` — ON fills the phase's factual gaps cheaply while you grill.
+
+```
+❓ research — background research during /skill:define?
+  ➡️ 1. ON (recommended)
+    2. OFF
+```
+
+One breath: UI phase adds a UI-spec grilling round per phase — OFF skips it for repos with no UI to specify.
+
+```
+❓ ui_phase — UI-spec grilling round per phase?
+  ➡️ 1. OFF (recommended)
+    2. ON
+```
+
+Chosen values are written explicitly to `<state>/config.json` → `workflow` (`research`, `ui_phase` — never `ui_safety_gate`: retired in phase 08, todo 18; existing configs' stale keys are ignored, and the rerun repair adds a retirement note). (Convention: any key *absent* from config means **enabled** — but `ui_phase` defaults to off at setup, so it is always written explicitly.)
 
 ## Step 4b — RUN PLACEMENT & DISPOSITION
 
@@ -226,13 +293,17 @@ Default is local markdown — the mirror is opt-in documentation on top of it, n
 
 ## Step 8 — HANDOFF
 
-- **Brownfield**: offer the 4 codebase probes now:
+- **Brownfield**: offer the codebase scan now — the suite's ONE shared scan routine, one background dispatch (never parallel subagents, never a second scanner):
   ```
-  ❓ Run the 4 codebase probes (stack / architecture / conventions / testing) now?
-    ➡️ 1. yes — dispatch 4 parallel researcher subagents to fill <state>/codebase/
-      2. later — stubs stay; fill them via /skill:wayfind anytime
+  ❓ Run the codebase scan (stack / architecture / conventions / testing) now?
+    ➡️ 1. yes — dispatch the shared background scan; it fills <state>/codebase/ while you keep working
+      2. later — the stubs stay; define's stub net fills them automatically at the next /skill:define
   ```
-  If the researcher persona is still not usable after step 3b (the user kept a differing existing file), say so and offer to fill the stubs inline instead.
+  On yes (the confirmation gate has already written the state dir, so config resolution is live):
+  ```bash
+  bash .agents/skills/shippEdd/scripts/dispatch.sh codebase-scan .agents/skills/shippEdd/prompts/codebase-scan.md --state-dir "$(bash .agents/skills/shippEdd/scripts/runs-dir.sh home)/codebase-scan" --role scan
+  ```
+  (pass `--model <id>` only if `.pi/planning.json` has a `models.researcher` entry naming a concrete model id). Report dispatch.sh's output line verbatim — the run fills the four files and flips its own marker; nothing waits on it. The scan prompt points at the suite's canonical persona (`.agents/skills/shippEdd/bootstrap/personas/researcher.md`), so a differing wired persona never blocks it and there is no inline fallback.
 - **Either way**, end with (and do not run it yourself):
 
   > Setup complete. Next: `/skill:define` to grill out your first phase — in a fresh session (clear this context first; everything durable is on disk).
@@ -252,9 +323,11 @@ I will create/modify:
       replace  <path>   (each differing persona the user chose to replace)
       keep     <path>   (each differing persona the user kept)
     skip     personas — hermes has no agents dir; subagents run as profiles in ~/.hermes/config.yaml   (hermes only — instead of the wire line)
+  CLAUDE PERMISSIONS   (harness=claude only)
+    surface  the permission allow-rules snippet — user-applied by hand (.claude/settings.json or .claude/settings.local.json) or via /permissions; never written by this wizard
   CONFIG
     write    .pi/planning.json   (only the non-default keys chosen) — or: none, all defaults
-    write    <state>/config.json (toggles [+ github mirror: host/account/repo] [+ runs placement] [+ disposition])
+    write    <state>/config.json (toggles [+ harness] [+ github mirror: host/account/repo] [+ runs placement] [+ disposition])
     append   AGENTS.md — "## Workflow" block   (or: merge — block already exists)
   RUNS   (only when applicable — placement created a worktree / gitignored a dir)
     create   worktree <path> (branch <basename>)   — the runs worktrees folder
@@ -292,6 +365,7 @@ This repo runs **shippEdd** — a phase loop (discuss → research → plan → 
 | state dir ≠ `.planning` | `.pi/planning.json` → `state_dir` | only non-default |
 | model tier overrides | `.pi/planning.json` → `models.<role>` | only changed roles |
 | workflow toggles | `<state>/config.json` → `workflow` | always (explicit values) |
+| harness (named, non-pi) | `<state>/config.json` → `harness` | only a named harness other than pi; pi = absent default |
 | github mirror | `<state>/config.json` → `github.*` (mirror/host/account/repo [+ labels/token_env]) | only if chosen |
 | runs placement (mode/dir) | `<state>/config.json` → `runs` | only non-default choices (worktrees+folder or branch) |
 | disposition | `<state>/config.json` → `disposition` | only "auto-merge"; pr is the absent default |
@@ -309,5 +383,11 @@ If state markers already exist when you reach step 1, skip the fresh wizard:
      ➡️ 1. yes — create only the missing files (a differing persona gets a diff and a replace-or-keep choice first)
        2. no — leave everything as is
    ```
-3. Show the current config (state dir, tiers, toggles, runs placement, disposition, GitHub mirror) and offer to change any single setting — placement changes re-ask the step 4b questions — GitHub mirror changes re-ask the step 7 question.
+3. Show the current config (state dir, tiers, toggles, runs placement, disposition, GitHub mirror) and offer to change any single setting — placement changes re-ask the step 4b questions — GitHub mirror changes re-ask the step 7 question. A harness change re-asks step 3b's question. When the config carries a stale `workflow.ui_safety_gate` (retired, phase 08 — todo 18), it is silently ignored by every consumer; the repair gate gains one line: `update   <state>/config.json — retirement note for the ignored ui_safety_gate` — the note lands as a top-level `"retired"` array, the stale key itself left in place (repair, never overwrite):
+
+```
+"retired": [
+  "workflow.ui_safety_gate — retired (shippEdd phase 08); UI safety is the confirmation every grilling round ends with"
+]
+```
 4. Never overwrite user content. Only re-run the full wizard if the user explicitly asks to "start over".

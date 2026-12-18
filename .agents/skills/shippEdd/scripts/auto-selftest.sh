@@ -2,7 +2,7 @@
 # shippEdd cumulative selftest (AUTO-07 layer 1; DISP-06) — moved to the suite-root scripts/ home by phase 05.
 # simulation of the sequential auto loop: mirrors this repo's worktree layout
 # (orchestrator branch at the repo root, target branch in a sibling worktree,
-# per-target agent worktrees under $TMPDIR), copies this skill tree into the
+# per-target implement worktrees under $TMPDIR), copies this skill tree into the
 # sandbox, and drives the REAL dispatch-plan.sh / watch-wave.sh /
 # merge-back.sh with scripted executors injected via SHIPPEDD_EXECUTOR_CMD.
 # Cases: (1) sequential-topology refusal, (2) happy-path watch + worktree
@@ -19,6 +19,24 @@
 # integration, (17) ship sweep (MIR-09). Phase 07 adds (18) the jq-free mirror
 # config law: flat-key defaults, labels[0], loud corrupt-config receipt (todo 13).
 # Phase 07 adds (19) the shared watcher engine's research + verify kinds (todo 11).
+# Phase 08 adds (20) the single-landing-branch law: 09-demo fixtures unified
+# to one target, the trunk DRIFT drill relocated to 12-drift, and a
+# mixed-target phase refused visibly (todo 14).
+# Phase 08 adds (21) harness-headless dispatch: absent=pi, JSON-mode spawn
+# interception, experimental-missing and no-mapping refusals, corrupt-config
+# loud query (todo 21).
+# Phase 08 adds (22) the --status live readout: task line, tool-call arrow
+# log, usage footer rendered from a JSONL log (todo 20).
+# Phase 08 adds (23) the tilde display law: a runs home under $HOME renders
+# ~/ in dispatch receipts (todo 16).
+# Phase 10 re-points the fixtures to the shippEdd/implement/phase-… branch tree
+# (CCS-01, todo 25) — same cases and check count, new names; merge bubbles,
+# worktree paths, branch refs, and receipts follow the branch rename.
+# Phase 10 adds (24) the claude headless mapping: per-role --allowedTools
+# permission flags + --model passthrough, asserted via a fake claude binary
+# (todo 26, CCS-03/06).
+# Phase 10 adds (25) the denial-orphaned marker flip with the hand-apply
+# recovery receipt (CCS-05).
 # Prints one line per check; ends with SELFTEST PASSED/FAILED. Touches nothing
 # outside its own $TMPDIR sandbox.
 #
@@ -47,11 +65,14 @@ cp -R "$skill_src" "$repo/.agents/skills/shippEdd"
 rm -rf "$repo/.agents/skills/shippEdd/.git"   # vendored as plain files — a gitlink copy would read dirty
                                               # once auto-selftest.sh is tracked at the source
 rm -f "$repo/.agents/skills/shippEdd/scripts/auto-selftest.sh"  # never run the copy
-for spec in 09-01:prod 09-02:prod 09-03:prod 09-04:prod 09-05:trunk 09-06:prod 09-07:prod; do
+for spec in 09-01:prod 09-02:prod 09-03:prod 09-04:prod 09-05:prod 09-06:prod 09-07:prod; do
   pid_="${spec%%:*}"; tgt_="${spec##*:}"
   printf -- '---\nwave: %s\ndepends_on: []\ntarget: %s\n---\n\n# Plan %s: selftest fixture\n' \
     "${pid_#*-}" "$tgt_" "$pid_" > "$repo/.planning/phases/09-demo/$pid_-PLAN.md"
 done
+mkdir -p "$repo/.planning/phases/12-drift"
+printf -- '---\nwave: 1\ndepends_on: []\ntarget: trunk\n---\n\n# Plan 12-01: selftest fixture (trunk)\n' \
+  > "$repo/.planning/phases/12-drift/12-01-PLAN.md"
 git -C "$repo" add -A
 git -C "$repo" commit -q -m "plans + vendored skill copy"
 git -C "$repo" worktree add -q "$tmp/prod-wt" -b prod    # target branch in a SIBLING worktree
@@ -93,9 +114,13 @@ key-decisions: []
 deviations: none
 ---
 
-# $id SUMMARY (synthetic)
+# Plan $id Summary: synthetic executor work
 
-One synthetic commit on the per-target agent branch.
+One synthetic commit on the per-target implement branch.
+
+## Accomplishments
+
+- fake-$id.txt lands on the implement branch
 EOF2
 mv "$runmark" "${runmark%.running}.done"
 echo "## EXECUTION COMPLETE"
@@ -125,7 +150,7 @@ fi
 
 echo "case 2 — worktree reuse across plans of one target"
 out="$(disp ok 09-02 prod)"; echo "$out"
-if printf '%s' "$out" | grep -qF 'reused prod worktree (branch agent/09-demo/prod)'; then
+if printf '%s' "$out" | grep -qF 'reused prod worktree (branch shippedd/implement/phase-09-demo)'; then
   ok "09-02 reuses the per-target prod worktree"
 else
   bad "expected worktree reuse, got: $out"
@@ -180,33 +205,34 @@ echo "case 5 — clean per-target merge-back + AUTO-01 branch delete + idempoten
 # restored before the phase-05 cases (below).
 printf '{\n  "disposition": "auto-merge"\n}\n' > "$repo/.planning/config.json"
 mb="$(bash "$S/merge-back.sh" .planning 09 demo prod 2>&1)"; mbrc=$?; echo "$mb"
-if [ "$mbrc" -eq 0 ] && printf '%s' "$mb" | grep -qF 'merged 09-demo/prod → prod' \
-   && printf '%s' "$mb" | grep -qF 'branch agent/09-demo/prod deleted' \
-   && ! git rev-parse --verify -q refs/heads/agent/09-demo/prod >/dev/null \
-   && [ ! -d "$tmp/agent/09-demo/prod" ] \
-   && git -C "$tmp/prod-wt" log --merges --grep 'merge(09-demo/prod):' -1 --format=%H | grep -q .; then
+if [ "$mbrc" -eq 0 ] && printf '%s' "$mb" | grep -qF 'merged shippedd/implement/phase-09-demo → prod' \
+   && printf '%s' "$mb" | grep -qF 'branch shippedd/implement/phase-09-demo deleted' \
+   && ! git rev-parse --verify -q refs/heads/shippedd/implement/phase-09-demo >/dev/null \
+   && [ ! -d "$tmp/shippedd/implement/phase-09-demo" ] \
+   && git -C "$tmp/prod-wt" log --merges --grep 'merge(shippedd/implement/phase-09-demo):' -1 --format=%H | grep -q .; then
   ok "per-target merge lands, worktree removed, branch deleted from the target checkout — no HALT (AUTO-01)"
 else
   bad "merge-back prod failed: rc=$mbrc out=$mb"
 fi
 mb2="$(bash "$S/merge-back.sh" .planning 09 demo prod 2>&1)"; mb2rc=$?
-[ "$mb2rc" -eq 0 ] && printf '%s' "$mb2" | grep -qF 'landed 09-demo/prod → prod (already merged — nothing to do)' \
+[ "$mb2rc" -eq 0 ] && printf '%s' "$mb2" | grep -qF 'landed shippedd/implement/phase-09-demo → prod (already merged — nothing to do)' \
   && ok "re-run is idempotent and burns no attempt" || bad "re-run: rc=$mb2rc out=$mb2"
 
 echo "case 6 — DRIFT halt recovered within the merge budget (AUTO-04)"
-out="$(disp ok 09-05 trunk)"; echo "$out"
-w="$(bash "$S/watch-wave.sh" .planning 09 demo 09-05 2>&1)"; wrc=$?
-[ "$wrc" -eq 0 ] && ok "watch resolves 09-05 executed (trunk target)" || bad "watch 09-05 rc=$wrc out=$w"
-git add -A .planning && git commit -q -m "chore(09-demo): gate-side summary commits keep the trunk checkout clean"
-printf '%s\n' "$(git rev-parse prod)" > "$TMPDIR/shippEdd/09-demo/trunk/fork-base"   # corrupt: not the merge-base
-mb="$(bash "$S/merge-back.sh" .planning 09 demo trunk 2>&1)"; mbrc=$?
-[ "$mbrc" -ne 0 ] && printf '%s' "$mb" | grep -qF 'DRIFT: agent/09-demo/trunk stranded' \
+out="$(FAKE_MODE=ok SHIPPEDD_EXECUTOR_CMD="$tmp/fake-executor.sh" \
+  bash "$S/dispatch-plan.sh" 12-01 .planning/phases/12-drift/12-01-PLAN.md trunk)"; echo "$out"
+w="$(bash "$S/watch-wave.sh" .planning 12 drift 12-01 2>&1)"; wrc=$?
+[ "$wrc" -eq 0 ] && ok "watch resolves 12-01 executed (trunk target)" || bad "watch 12-01 rc=$wrc out=$w"
+git add -A .planning && git commit -q -m "chore(12-drift): gate-side summary commit keeps the trunk checkout clean"
+printf '%s\n' "$(git rev-parse prod)" > "$TMPDIR/shippEdd/12-drift/trunk/fork-base"   # corrupt: not the merge-base
+mb="$(bash "$S/merge-back.sh" .planning 12 drift trunk 2>&1)"; mbrc=$?
+[ "$mbrc" -ne 0 ] && printf '%s' "$mb" | grep -qF 'DRIFT: shippedd/implement/phase-12-drift stranded' \
   && ok "corrupted fork base halts with the DRIFT handoff (attempt 1)" || bad "expected DRIFT, rc=$mbrc out=$mb"
-git merge-base agent/09-demo/trunk trunk > "$TMPDIR/shippEdd/09-demo/trunk/fork-base"  # the halt's own recovery
-mb="$(bash "$S/merge-back.sh" .planning 09 demo trunk 2>&1)"; mbrc=$?; echo "$mb"
-[ "$mbrc" -eq 0 ] && printf '%s' "$mb" | grep -qF 'merged 09-demo/trunk → trunk' \
+git merge-base shippedd/implement/phase-12-drift trunk > "$TMPDIR/shippEdd/12-drift/trunk/fork-base"  # the halt's own recovery
+mb="$(bash "$S/merge-back.sh" .planning 12 drift trunk 2>&1)"; mbrc=$?; echo "$mb"
+[ "$mbrc" -eq 0 ] && printf '%s' "$mb" | grep -qF 'merged shippedd/implement/phase-12-drift → trunk' \
   && ok "recovery re-record + retry merges cleanly (attempt 2 of 3)" || bad "expected clean merge, rc=$mbrc out=$mb"
-n="$(wc -l < "$TMPDIR/shippEdd/09-demo/trunk/merge-attempts" | tr -d '[:space:]')"
+n="$(wc -l < "$TMPDIR/shippEdd/12-drift/trunk/merge-attempts" | tr -d '[:space:]')"
 [ "$n" -eq 2 ] && ok "merge ledger shows 2 attempts" || bad "merge-attempts has $n lines, expected 2"
 
 echo "case 7 — merge-budget refusal on a fresh generation (AUTO-04)"
@@ -216,11 +242,11 @@ w="$(bash "$S/watch-wave.sh" .planning 09 demo 09-06 2>&1)"; wrc=$?
 printf '%s\n' "$(git rev-parse trunk)" > "$TMPDIR/shippEdd/09-demo/prod/fork-base"   # not prod's merge-base
 for n in 1 2 3; do
   mb="$(bash "$S/merge-back.sh" .planning 09 demo prod 2>&1)"; rc=$?
-  [ "$rc" -ne 0 ] && printf '%s' "$mb" | grep -qF 'DRIFT: agent/09-demo/prod stranded' \
+  [ "$rc" -ne 0 ] && printf '%s' "$mb" | grep -qF 'DRIFT: shippedd/implement/phase-09-demo stranded' \
     && ok "drift attempt $n halts (budget $n/3)" || bad "drift attempt $n: rc=$rc out=$mb"
 done
 mb="$(bash "$S/merge-back.sh" .planning 09 demo prod 2>&1)"; rc=$?
-[ "$rc" -ne 0 ] && printf '%s' "$mb" | grep -qF 'BUDGET: merge of agent/09-demo/prod at 3 attempts (2 retries) — refusing' \
+[ "$rc" -ne 0 ] && printf '%s' "$mb" | grep -qF 'BUDGET: merge of shippedd/implement/phase-09-demo at 3 attempts (2 retries) — refusing' \
   && ok "the 4th merge attempt is mechanically refused" || bad "expected merge BUDGET refusal, got: $mb"
 
 rm -f "$repo/.planning/config.json"   # deviation (05-05-D0): restore the pr default for the phase-05 cases
@@ -262,11 +288,11 @@ if printf '%s' "$out" | grep -qF 'dispatched 09-02' \
 else
   bad "config placement wrong: out=$out"
 fi
-if [ -d "$repo/wt-home/agent/09-demo/prod" ] \
-   || git worktree list --porcelain | grep -q "refs/heads/agent/09-demo/prod"; then
-  ok "the agent branch's worktree is placed per config (or reused at its existing checkout)"
+if [ -d "$repo/wt-home/shippedd/implement/phase-09-demo" ] \
+   || git worktree list --porcelain | grep -q "refs/heads/shippedd/implement/phase-09-demo"; then
+  ok "the implement branch's worktree is placed per config (or reused at its existing checkout)"
 else
-  bad "no worktree found for the prod agent branch under either base"
+  bad "no worktree found for the prod implement branch under either base"
 fi
 w="$(bash "$S/watch-wave.sh" .planning 09 demo 09-02 2>&1)"; wrc=$?
 [ "$wrc" -eq 0 ] && printf '%s' "$w" | grep -qF 'resolved 09-02: executed (SUMMARY complete)' \
@@ -299,19 +325,19 @@ b_out="$(cd "$repo2" && FAKE_MODE=ok SHIPPEDD_EXECUTOR_CMD="$tmp/fake-executor.s
   bash "$S2/dispatch-plan.sh" 10-01 .planning/phases/10-demo/10-01-PLAN.md main)"
 echo "$b_out"
 if printf '%s' "$b_out" | grep -qF "worktree $repo2 (main checkout, branch mode)" \
-   && [ "$(git -C "$repo2" branch --show-current)" = "agent/10-demo/main" ]; then
-  ok "branch mode: main checkout switched onto the agent branch, no worktree created"
+   && [ "$(git -C "$repo2" branch --show-current)" = "shippedd/implement/phase-10-demo" ]; then
+  ok "branch mode: main checkout switched onto the implement branch, no worktree created"
 else
   bad "branch dispatch wrong: out=$b_out current=$(git -C "$repo2" branch --show-current)"
 fi
 w="$(cd "$repo2" && bash "$S2/watch-wave.sh" .planning 10 demo 10-01 2>&1)"; wrc=$?
 [ "$wrc" -eq 0 ] && ok "watch resolves 10-01 in branch mode" || bad "watch 10-01 rc=$wrc out=$w"
 mb="$(cd "$repo2" && bash "$S2/merge-back.sh" .planning 10 demo main 2>&1)"; mbrc=$?; echo "$mb"
-if [ "$mbrc" -eq 0 ] && printf '%s' "$mb" | grep -qF 'merged 10-demo/main → main' \
+if [ "$mbrc" -eq 0 ] && printf '%s' "$mb" | grep -qF 'merged shippedd/implement/phase-10-demo → main' \
    && [ "$(git -C "$repo2" branch --show-current)" = main ] \
-   && ! git -C "$repo2" rev-parse --verify -q refs/heads/agent/10-demo/main >/dev/null \
-   && git -C "$repo2" log main --merges --grep 'merge(10-demo/main):' -1 --format=%H | grep -q .; then
-  ok "branch-mode merge-back: checkout back on main, agent branch deleted, merge landed"
+   && ! git -C "$repo2" rev-parse --verify -q refs/heads/shippedd/implement/phase-10-demo >/dev/null \
+   && git -C "$repo2" log main --merges --grep 'merge(shippedd/implement/phase-10-demo):' -1 --format=%H | grep -q .; then
+  ok "branch-mode merge-back: checkout back on main, implement branch deleted, merge landed"
 else
   bad "branch merge-back failed: rc=$mbrc out=$mb cur=$(git -C "$repo2" branch --show-current)"
 fi
@@ -320,20 +346,20 @@ echo "case 11 — PR receipt fallback: no remote, the run never fails (DISP-05)"
 # deviation (05-05-D1): case 7's strand survives (merge budget exhausted, fork
 # base corrupted by the DRIFT drill); the PR-fallback case presumes a fresh
 # generation — remove the synthetic strand so the dispatch below forks anew.
-git worktree remove "$tmp/agent/09-demo/prod"
-git branch -D agent/09-demo/prod
+git worktree remove "$tmp/shippedd/implement/phase-09-demo"
+git branch -D shippedd/implement/phase-09-demo
 out="$(disp ok 09-07 prod)"; echo "$out"
 w="$(bash "$S/watch-wave.sh" .planning 09 demo 09-07 2>&1)"; wrc=$?
 [ "$wrc" -eq 0 ] && ok "watch resolves 09-07 executed" || bad "watch 09-07 rc=$wrc out=$w"
 # deviation (05-05-D2): case 5 legitimately landed a merge(09-demo/prod) commit
 # on prod — assert "this run merges nothing NEW", not "prod never merged".
-m0="$(git log prod --merges --grep 'merge(09-demo/prod):' --format=%H | wc -l)"
+m0="$(git log prod --merges --grep 'merge(shippedd/implement/phase-09-demo):' --format=%H | wc -l)"
 mb="$(bash "$S/merge-back.sh" .planning 09 demo prod 2>&1)"; mbrc=$?
-m1="$(git log prod --merges --grep 'merge(09-demo/prod):' --format=%H | wc -l)"
+m1="$(git log prod --merges --grep 'merge(shippedd/implement/phase-09-demo):' --format=%H | wc -l)"
 if [ "$mbrc" -eq 0 ] && printf '%s' "$mb" | grep -qF 'PR unavailable:' \
-   && printf '%s' "$mb" | grep -qF 'branch agent/09-demo/prod stays' \
+   && printf '%s' "$mb" | grep -qF 'branch shippedd/implement/phase-09-demo stays' \
    && printf '%s' "$mb" | grep -qF '"disposition": "auto-merge"' \
-   && git rev-parse --verify -q refs/heads/agent/09-demo/prod >/dev/null \
+   && git rev-parse --verify -q refs/heads/shippedd/implement/phase-09-demo >/dev/null \
    && [ "$m1" -eq "$m0" ]; then
   ok "receipt fallback: exit 0, branch stays, nothing merged, options named"
 else
@@ -354,15 +380,15 @@ esac
 EOF
 chmod +x "$tmp/bin/gh"
 : > "$tmp/gh-calls"
-m0="$(git log prod --merges --grep 'merge(09-demo/prod):' --format=%H | wc -l)"   # deviation (05-05-D2): no NEW merge, see case 11
+m0="$(git log prod --merges --grep 'merge(shippedd/implement/phase-09-demo):' --format=%H | wc -l)"   # deviation (05-05-D2): no NEW merge, see case 11
 mb="$(PATH="$tmp/bin:$PATH" GH_CALLS="$tmp/gh-calls" bash "$S/merge-back.sh" .planning 09 demo prod 2>&1)"; mbrc=$?
-m1="$(git log prod --merges --grep 'merge(09-demo/prod):' --format=%H | wc -l)"
+m1="$(git log prod --merges --grep 'merge(shippedd/implement/phase-09-demo):' --format=%H | wc -l)"
 if [ "$mbrc" -eq 0 ] && printf '%s' "$mb" | grep -qF 'PR https://github.com/example/shippEdd/pull/1' \
    && printf '%s' "$mb" | grep -qF 'branch kept (PR head)' \
-   && grep -qF 'pr create --base prod --head agent/09-demo/prod' "$tmp/gh-calls" \
-   && git --git-dir="$tmp/remote.git" rev-parse --verify -q refs/heads/agent/09-demo/prod >/dev/null \
-   && git rev-parse --verify -q refs/heads/agent/09-demo/prod >/dev/null \
-   && ! git worktree list --porcelain | grep -q "refs/heads/agent/09-demo/prod" \
+   && grep -qF 'pr create --base prod --head shippedd/implement/phase-09-demo' "$tmp/gh-calls" \
+   && git --git-dir="$tmp/remote.git" rev-parse --verify -q refs/heads/shippedd/implement/phase-09-demo >/dev/null \
+   && git rev-parse --verify -q refs/heads/shippedd/implement/phase-09-demo >/dev/null \
+   && ! git worktree list --porcelain | grep -q "refs/heads/shippedd/implement/phase-09-demo" \
    && [ "$m1" -eq "$m0" ]; then
   ok "PR flow: branch pushed to remote, PR created, worktree removed, branch kept, no local merge"
 else
@@ -554,12 +580,12 @@ out="$(fake .planning 11 mir close-plan prod 2>&1)"; rc=$?
 # merge-back integration: capture 09-demo's plan issues, then a real merge-back PR must carry the keywords
 printf '{\n  "github": {"mirror": true, "repo": "o/r"}\n}\n' > "$repo/.planning/config.json"
 fake .planning 09 demo capture >/dev/null 2>&1      # parent #45 + plan issues #46..#52
-git worktree remove "$tmp/agent/09-demo/prod" 2>/dev/null || true
-git branch -D agent/09-demo/prod 2>/dev/null || true
+git worktree remove "$tmp/shippedd/implement/phase-09-demo" 2>/dev/null || true
+git branch -D shippedd/implement/phase-09-demo 2>/dev/null || true
 # deviation (06-05): case 12's push left the old generation's tip on the bare
 # remote — the re-forked branch would push non-fast-forward and hit the PR
 # fallback instead of pr create. Drop the stale remote ref first.
-git --git-dir="$tmp/remote.git" update-ref -d refs/heads/agent/09-demo/prod 2>/dev/null || true
+git --git-dir="$tmp/remote.git" update-ref -d refs/heads/shippedd/implement/phase-09-demo 2>/dev/null || true
 out="$(disp ok 09-07 prod --force)"; echo "$out"
 w="$(bash "$S/watch-wave.sh" .planning 09 demo 09-07 2>&1)"; wrc=$?
 [ "$wrc" = 0 ] && ok "09-07 re-executed (fresh prod generation)" || bad "watch 09-07 rc=$wrc"
@@ -569,8 +595,13 @@ printf '%s' "$mb" | grep -qF 'PR https://github.com/o/r/pull/99' \
   && grep -qF 'Closes #' "$tmp/fakegh/last-pr-body" \
   && ok "merge-back PR body carries the Closes keywords for prod's open plan issues" \
   || bad "PR body missing keywords rc=$mbrc body=$(cat "$tmp/fakegh/last-pr-body" 2>/dev/null)"
-git worktree remove "$tmp/agent/09-demo/prod" 2>/dev/null || true
-git branch -D agent/09-demo/prod 2>/dev/null || true
+grep -qF '## Takeaways (from the phase' "$tmp/fakegh/last-pr-body" \
+  && grep -qF '### Plan 09-07 Summary: synthetic executor work' "$tmp/fakegh/last-pr-body" \
+  && grep -qF -- '- fake-09-07.txt lands on the implement branch' "$tmp/fakegh/last-pr-body" \
+  && ok "PR body carries the mechanical takeaways dump (todo 17, decision 10)" \
+  || bad "takeaways missing from PR body: $(cat "$tmp/fakegh/last-pr-body" 2>/dev/null)"
+git worktree remove "$tmp/shippedd/implement/phase-09-demo" 2>/dev/null || true
+git branch -D shippedd/implement/phase-09-demo 2>/dev/null || true
 
 echo "case 17 — ship sweep: verdict comment, sub closes, milestone close (MIR-07)"
 : > "$tmp/gh-calls"
@@ -620,6 +651,176 @@ w="$(bash "$W" .planning 09 demo research 09-r2 2>&1)"; wrc=$?
 [ "$wrc" -eq 2 ] && printf '%s' "$w" | grep -qF 'resolved 09-r2: failed — no such input' \
   && ok "failed research run: exit 2 with the marker reason" || bad "watch-run failed rc=$wrc out=$w"
 rm -f "$H/09-demo/09-verify.running" "$H/09-demo/09-r2.failed" "$repo/.planning/phases/09-demo/VERIFICATION.md"
+
+echo "case 20 — mixed-target phase refused (todo 14)"
+mkdir -p "$repo/.planning/phases/13-mix"
+printf -- '---\nwave: 1\ndepends_on: []\ntarget: prod\n---\n\n# Plan 13-01: selftest fixture\n' \
+  > "$repo/.planning/phases/13-mix/13-01-PLAN.md"
+printf -- '---\nwave: 1\ndepends_on: []\ntarget: trunk\n---\n\n# Plan 13-02: selftest fixture\n' \
+  > "$repo/.planning/phases/13-mix/13-02-PLAN.md"
+out="$(FAKE_MODE=ok SHIPPEDD_EXECUTOR_CMD="$tmp/fake-executor.sh" \
+  bash "$S/dispatch-plan.sh" 13-01 .planning/phases/13-mix/13-01-PLAN.md prod 2>&1)"; rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF 'REFUSED: phase 13-mix is mixed-target'; then
+  ok "a phase whose plans disagree on target is refused visibly"
+else
+  bad "expected mixed-target REFUSED, got: rc=$rc out=$out"
+fi
+[ -d "$TMPDIR/shippEdd/13-mix/13-01" ] && bad "refusal must create no run state" \
+  || ok "no run dir, no attempt burned by the refusal"
+
+echo "case 21 — harness key: absent=pi, JSON-mode spawn, loud refusals (todo 21)"
+D="$repo/.agents/skills/shippEdd/scripts/dispatch.sh"
+h="$(cd "$repo" && bash "$repo/.agents/skills/shippEdd/scripts/runs-dir.sh" harness)"
+[ "$h" = pi ] && ok "absent harness key → pi" || bad "harness=$h (want pi)"
+mkdir -p "$tmp/bin-fake-pi"
+cat > "$tmp/bin-fake-pi/pi" <<'EOF'
+#!/usr/bin/env bash
+echo "pi $*" >> "$PI_CALLS"
+cat > /dev/null
+echo "## FAKE COMPLETE"
+EOF
+chmod +x "$tmp/bin-fake-pi/pi"
+: > "$tmp/pi-calls"
+mkdir -p "$H/21-demo"
+printf 'Read the persona.\n\n## Task\nYou are testing harness dispatch.\n' > "$H/21-demo/21-test.prompt.md"
+run_out="$(cd "$repo" && PATH="$tmp/bin-fake-pi:$PATH" PI_CALLS="$tmp/pi-calls" \
+  bash "$D" 21-test "$H/21-demo/21-test.prompt.md" --state-dir "$H/21-demo")"
+printf '%s' "$run_out" | grep -qF 'dispatched 21-test' \
+  && grep -qF -- '--mode json -p' "$tmp/pi-calls" \
+  && ok "pi resolves and spawns in JSON mode (--mode json -p)" \
+  || bad "pi spawn wrong: out=$run_out calls=$(cat "$tmp/pi-calls")"
+printf '{\n  "harness": "codex"\n}\n' > "$repo/.planning/config.json"
+out="$(cd "$repo" && bash "$D" 21-codex "$H/21-demo/21-test.prompt.md" --state-dir "$H/21-demo" 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF 'harness unavailable: codex not found' \
+  && ok "experimental harness, missing binary → loud receipt + exit 1 (never a silent pi fallback)" \
+  || bad "codex receipt: rc=$rc out=$out"
+printf '{\n  "harness": "opencode"\n}\n' > "$repo/.planning/config.json"
+out="$(cd "$repo" && bash "$D" 21-oc "$H/21-demo/21-test.prompt.md" --state-dir "$H/21-demo" 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "error: harness 'opencode' has no headless dispatch mapping" \
+  && ok "no-mapping harness refused loudly" || bad "opencode refusal: rc=$rc out=$out"
+printf '{\n  "harness": "bogus"\n}\n' > "$repo/.planning/config.json"
+out="$(cd "$repo" && bash "$D" 21-bogus "$H/21-demo/21-test.prompt.md" --state-dir "$H/21-demo" 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "error: unknown harness 'bogus'" \
+  && ok "unknown harness → visible error" || bad "bogus refusal: rc=$rc out=$out"
+printf 'this is not json\n' > "$repo/.planning/config.json"
+out="$(cd "$repo" && bash "$repo/.agents/skills/shippEdd/scripts/runs-dir.sh" harness 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF 'the harness query refuses to guess' \
+  && ok "corrupt config: harness query fails loud" || bad "corrupt harness: rc=$rc out=$out"
+rm -f "$repo/.planning/config.json"
+
+echo "case 22 — --status live readout (todo 20)"
+mkdir -p "$H/22-demo"
+cat > "$H/22-demo/22-demo.prompt.md" <<'EOF'
+Read the persona.
+
+## Task
+You are researching phase 22-demo for the shippEdd workflow in this repo.
+EOF
+cat > "$H/22-demo/22-demo.log" <<'EOF'
+{"type":"session","version":3,"id":"u","timestamp":0,"cwd":"/x"}
+{"type":"agent_start"}
+{"type":"message_end","message":{"role":"assistant","content":[],"api":"x","provider":"z","model":"zai/glm-5.3","usage":{"input":273000,"output":12000,"cacheRead":9500000,"cacheWrite":0,"totalTokens":264000,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0.12}},"stopReason":"stop"}}
+{"type":"tool_execution_start","toolCallId":"c1","toolName":"bash","args":{"command":"bash .agents/skills/shippEdd/scripts/dispatch.sh --status"}}
+{"type":"tool_execution_start","toolCallId":"c2","toolName":"grep","args":{"pattern":"harness","path":"scripts/dispatch.sh"}}
+EOF
+printf '12345\n' > "$H/22-demo/22-demo.running"
+st="$(bash "$repo/.agents/skills/shippEdd/scripts/dispatch.sh" --status --state-dir "$H/22-demo")"
+printf '%s' "$st" | grep -qF 'task: You are researching phase 22-demo' \
+  && ok "--status renders the task line" || bad "task line missing (st=$st)"
+printf '%s' "$st" | grep -qF 'grep /harness/ in scripts/dispatch.sh' \
+  && ok "--status renders the rolling tool-call log" || bad "tool log missing (st=$st)"
+printf '%s' "$st" | grep -qF '1 turn ↑273k ↓12k R9.5M $0.1200 ctx:264k zai/glm-5.3' \
+  && ok "--status renders the footer stats" || bad "footer missing (st=$st)"
+printf 'text-only log\n## RESEARCH COMPLETE\n' > "$H/22-demo/22-text.log"
+printf 'Read the persona.\n\n## Task\nYou are testing the floor.\n' > "$H/22-demo/22-text.prompt.md"
+st2="$(bash "$repo/.agents/skills/shippEdd/scripts/readout.sh" "$H/22-demo" 22-text)"
+printf '%s' "$st2" | grep -qF 'task: You are testing the floor.' && ! printf '%s' "$st2" | grep -qF 'turn' \
+  && ok "text-mode log renders the floor: task only, no footer" || bad "floor wrong (st2=$st2)"
+
+echo "case 23 — tilde display law: home-dir runs home renders ~/ (todo 16)"
+case23_home="$tmp/home"   # 08-08 deviation: the plan snippet spells the sandbox home path literally, which the authored-text sweep greps; this var keeps every runtime path identical
+mkdir -p "$case23_home/runs/23"
+printf '{\n  "runs": { "dir": "%s" }\n}\n' "$case23_home/runs" > "$repo/.planning/config.json"
+out="$(cd "$repo" && HOME="$case23_home" SHIPPEDD_EXECUTOR_CMD=cat \
+  bash "$repo/.agents/skills/shippEdd/scripts/dispatch.sh" 23-test "$H/21-demo/21-test.prompt.md" --state-dir "$case23_home/runs/23" 2>&1)"
+printf '%s' "$out" | grep -qF '→ ~/runs/23/23-test.log' \
+  && ok 'a runs home under $HOME renders ~/ in the dispatch receipt' \
+  || bad "tilde receipt wrong: $out"
+rm -f "$repo/.planning/config.json"
+
+echo "case 24 — claude headless mapping: per-role --allowedTools + --model passthrough (CCS-03/06, todo 26)"
+mkdir -p "$tmp/bin-fake-claude" "$H/24-demo"
+cat > "$tmp/bin-fake-claude/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "claude $*" >> "$CLAUDE_CALLS"
+cat > /dev/null
+echo "## FAKE COMPLETE"
+EOF
+chmod +x "$tmp/bin-fake-claude/claude"
+printf 'Read the persona.\n\n## Task\nYou are testing claude headless dispatch.\n' > "$H/24-demo/24-research.prompt.md"
+printf '{\n  "harness": "claude"\n}\n' > "$repo/.planning/config.json"
+: > "$tmp/claude-calls"
+run_out="$(cd "$repo" && PATH="$tmp/bin-fake-claude:$PATH" CLAUDE_CALLS="$tmp/claude-calls" \
+  bash "$D" 24-research "$H/24-demo/24-research.prompt.md" --state-dir "$H/24-demo" --role researcher --model claude-sonnet-4-6)"
+for _ in $(seq 1 50); do [ -s "$tmp/claude-calls" ] && break; sleep 0.1; done   # nohup race guard
+if grep -qF 'claude -p' "$tmp/claude-calls" \
+   && grep -qF -- '--model claude-sonnet-4-6' "$tmp/claude-calls" \
+   && grep -qF -- '--allowedTools' "$tmp/claude-calls" \
+   && grep -qF 'Edit(.planning/phases/**)' "$tmp/claude-calls" \
+   && grep -qF 'Bash(bash .agents/skills/shippEdd/scripts/state-dir.sh:*)' "$tmp/claude-calls"; then
+  ok "claude headless: -p + --model passthrough + researcher-scoped --allowedTools (CCS-03/06)"
+else
+  bad "claude mapping wrong: out=$run_out calls=$(cat "$tmp/claude-calls")"
+fi
+: > "$tmp/claude-calls"
+run_out="$(cd "$repo" && PATH="$tmp/bin-fake-claude:$PATH" CLAUDE_CALLS="$tmp/claude-calls" \
+  bash "$D" 24-01 "$H/24-demo/24-research.prompt.md" --state-dir "$H/24-demo" --role executor --wt "$tmp/24-wt" --model claude-sonnet-4-6)"
+for _ in $(seq 1 50); do [ -s "$tmp/claude-calls" ] && break; sleep 0.1; done
+if grep -qF "Edit($tmp/24-wt/**)" "$tmp/claude-calls" \
+   && grep -qF 'Edit(.planning/phases/**)' "$tmp/claude-calls"; then
+  ok "executor role: Edit scoped to the passed worktree + the state-dir SUMMARY write"
+else
+  bad "executor scope wrong: calls=$(cat "$tmp/claude-calls")"
+fi
+: > "$tmp/claude-calls"
+run_out="$(cd "$repo" && PATH="$tmp/bin-fake-claude:$PATH" CLAUDE_CALLS="$tmp/claude-calls" \
+  bash "$D" 24-bare "$H/24-demo/24-research.prompt.md" --state-dir "$H/24-demo")"
+for _ in $(seq 1 50); do [ -s "$tmp/claude-calls" ] && break; sleep 0.1; done
+if [ "$(grep -cF -- '--allowedTools' "$tmp/claude-calls" || true)" -eq 0 ]; then
+  ok "absent --role = plain claude -p (no permission flags — back-compat)"
+else
+  bad "unexpected flags: calls=$(cat "$tmp/claude-calls")"
+fi
+out="$(cd "$repo" && bash "$D" 24-noWt "$H/24-demo/24-research.prompt.md" --state-dir "$H/24-demo" --role executor 2>&1)"; rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF 'error: --role executor needs --wt'; then
+  ok "executor role without --wt is refused loudly"
+else
+  bad "expected --wt refusal, got: rc=$rc out=$out"
+fi
+rm -f "$repo/.planning/config.json"
+
+echo "case 25 — denial-orphaned marker flips to .failed with the recovery receipt (CCS-05)"
+mkdir -p "$H/25-demo"
+printf '999999999\n' > "$H/25-demo/25-demo.running"
+printf 'some output\nBlocked by auto mode · /permissions to review\n' > "$H/25-demo/25-demo.log"
+w="$(bash "$W" .planning 25 demo research 25-demo 2>&1)"; wrc=$?
+if [ "$wrc" -eq 2 ] && [ -f "$H/25-demo/25-demo.failed" ] && [ ! -f "$H/25-demo/25-demo.running" ] \
+   && grep -qF 'permission denial detected' "$H/25-demo/25-demo.failed" \
+   && grep -qF '/permissions' "$H/25-demo/25-demo.failed" \
+   && printf '%s' "$w" | grep -qF 'resolved 25-demo: failed — permission denial detected'; then
+  ok "denial-orphaned .running flips to .failed; reason + hand-apply path named (CCS-05)"
+else
+  bad "deny flip wrong: rc=$wrc out=$w marker=$(cat "$H/25-demo/25-demo.failed" 2>/dev/null)"
+fi
+printf '999999999\n' > "$H/25-demo/25-clean.running"
+printf 'text-only log\n' > "$H/25-demo/25-clean.log"
+w="$(bash "$W" .planning 25 demo research 25-clean 2>&1)"; wrc=$?
+if [ "$wrc" -eq 2 ] && [ -f "$H/25-demo/25-clean.running" ] && [ ! -f "$H/25-demo/25-clean.failed" ]; then
+  ok "plain abort keeps the orphaned .running (advisory; only denials flip)"
+else
+  bad "negative case wrong: rc=$wrc"
+fi
+rm -f "$H/25-demo/25-clean.running" "$H/25-demo/25-demo.failed" "$H/25-demo/25-clean.failed"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "SELFTEST PASSED ($pass checks)"; exit 0; fi

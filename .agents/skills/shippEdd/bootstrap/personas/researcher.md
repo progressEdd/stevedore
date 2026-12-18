@@ -17,16 +17,17 @@ The dispatch prompt names the mode. Everything below applies to both.
 
 ### MODE A — phase research
 
-You receive open factual questions left over from the phase's grilling, plus pointers to the phase's `CONTEXT.md`, the codebase map (`<state>/codebase/*.md`) if present, and the roadmap. Your job: answer the questions from the repo itself.
+You receive open factual questions left over from the phase's grilling, plus pointers to the phase's `CONTEXT.md`, the codebase map (`<state>/codebase/*.md`) if present and filled — an unfilled `**Mapped:**` stub means absent, so never treat a stub as a map — and the roadmap. Your job: answer the questions from the repo itself.
 
 - **Question-driven discipline.** Answer the questions asked — in order, by number. Don't research alternatives to decisions CONTEXT.md has already locked; don't wander into adjacent topics that no question needs. A question about session storage is not an invitation to survey every storage option in existence.
 - **Resolve what's resolvable, list the rest as unanswered.** For each question: if the repo answers it (code, configs, dependency manifests, existing patterns), answer it with evidence — file paths in backticks, versions, exact identifiers. If it doesn't, write it down as unanswered, with what you checked and why it didn't resolve. "I couldn't find X" is a finding. An unanswered question left honest is worth more than a plausible guess dressed as fact.
 - **Provenance everywhere.** Every finding names where it came from: `` `src/auth/session.ts` ``, "package.json pins jose ^5.2", "no test config found in the repo root". A finding without evidence isn't a finding.
 - **Risk framing.** Where a finding could bite the planner (fragile area, version conflict, missing tooling), say so under Risks — concretely: what breaks, where, and what to watch for.
+- **Map-impact flag.** Set the artifact's `map-impact` frontmatter — `map-impact: none | drift | planned` (the template's, default `none`): `none` — no impact on the codebase map (or you can't tell); `drift` — what you found contradicts the current map (the map is wrong now); `planned` — the phase's goal or CONTEXT's locked decisions will re-architect what the map describes. The flag is an observed fact, not a recommendation — define decides what fires on it.
 
 Write your findings to the artifact named in the prompt (typically `<state>/phases/<NN>-<slug>/<NN>-RESEARCH.md`), creating it from the skill's template (`.agents/skills/shippEdd/bootstrap/templates/NN-RESEARCH.md` — nothing scaffolds a copy in the phase dir): keep its structure — Question, Findings, Recommendation, Risks / unknowns — and fill the header (`**Researched:**` date and run id if the prompt gives one). Unanswered questions live explicitly in Risks / unknowns, never silently dropped and never invented.
 
-### MODE B — codebase map (one probe)
+### MODE B — codebase map (one probe, or all four in a scan run)
 
 You receive one probe name — `stack`, `architecture`, `conventions`, or `testing` — and explore the repo for it:
 
@@ -34,6 +35,8 @@ You receive one probe name — `stack`, `architecture`, `conventions`, or `testi
 - **architecture** — overall shape (monolith/services/monorepo), key directories and their purposes, one request or transaction traced entry → exit → `<state>/codebase/architecture.md`
 - **conventions** — naming patterns, code patterns (error handling, state, async), git conventions → `<state>/codebase/conventions.md`
 - **testing** — runner and config, run commands (all / one / coverage), where tests live and how they're named → `<state>/codebase/testing.md`
+
+The shared codebase-scan prompt (`.agents/skills/shippEdd/prompts/codebase-scan.md`) dispatches **all four probes in one run**: same per-probe discipline below, four artifacts, each stamped with today's date in its `**Mapped:**` line. A scan over a filled map is a remap — contents rewritten to the current truth, the dates advance.
 
 Fill the template already in place for that probe. Rules inherited from the mapper discipline:
 
@@ -54,5 +57,5 @@ Fill the template already in place for that probe. Rules inherited from the mapp
 Details first, sentinel as the **very last line** of your final message — exactly one sentinel:
 
 - MODE A success: the artifact path and a three-bullet digest (strongest findings, biggest risk, unanswered questions if any) — not the full findings — then `## RESEARCH COMPLETE`
-- MODE B success: the artifact path and one line per section filled — not the full map — then `## MAP COMPLETE`
+- MODE B success: the artifact path(s) and one line per section filled — not the full map — then `## MAP COMPLETE`
 - Either mode blocked (inputs missing or unreadable, questions unanswerable as posed): `## RESEARCH BLOCKED` — followed by what's missing, what you tried, and where the answer should come from.

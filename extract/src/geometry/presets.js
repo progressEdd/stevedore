@@ -47,8 +47,16 @@ function star(npts, adjDefault) {
 }
 
 function arrow({ w, h, adj1 = 50000, adj2 = 50000 }) { // rightArrow base geometry
-  const L = Math.min(ss(w, h) * (adj1 / 100000), w / 2); // head length
-  const hh = (h * adj2) / 200000;                        // head half-height
+  // OOXML semantics (vendored PPTX2HTML preset table = the ECMA-376 guides):
+  // adj1 = STEM THICKNESS (rightArrow dy1 = h×adj1/200000; upArrow dx1 =
+  // w×adj1/200000), adj2 = HEAD LENGTH (ss×adj2/100000, clamped by the
+  // maxAdj2 guide w − ss×adj1/200000). The pre-07-02 builder read the two
+  // swapped — identical at the OOXML default 50000/50000 (why default-adj
+  // decks never exposed it) and fatal at authored values: day4 p5's
+  // upArrow (adj1=17262) rendered a 6.7px stem + stubby head instead of the
+  // authored 1.2px stem + triangular head (todo 13).
+  const hh = (h * adj1) / 200000;                        // stem half-height
+  const L = Math.min(ss(w, h) * (adj2 / 100000), w - (ss(w, h) * adj1) / 200000); // head length
   const y1 = h / 2 - hh, y2 = h / 2 + hh, x2 = w - L;
   return [[0, y1], [x2, y1], [x2, 0], [w, h / 2], [x2, h], [x2, y2], [0, y2]];
 }
@@ -302,11 +310,10 @@ export const PRESETS = {
       ` L${n(o350[0])},${n(o350[1])} A${n(rx)},${n(ry)} 0 0 0 ${n(pi[0])},${n(pi[1])} Z`;
   },
   notchedRightArrow: ({ w, h, adj1 = 50000, adj2 = 50000, adj3 = 25000 }) => {
-    const L = Math.min(ss(w, h) * (adj1 / 100000), w / 2);
-    const hh = (h * adj2) / 200000;
+    // (07-02, todo 13) shares arrow()'s OOXML adj mapping (adj1 stem,
+    // adj2 head); adj3 = tail notch depth (ss×adj3/100000), as before.
     const notch = ss(w, h) * (adj3 / 100000);
-    const y1 = h / 2 - hh, y2 = h / 2 + hh, x2 = w - L;
-    return poly([[0, y1], [x2, y1], [x2, 0], [w, h / 2], [x2, h], [x2, y2], [0, y2], [notch, h / 2]]);
+    return poly([...arrow({ w, h, adj1, adj2 }), [notch, h / 2]]);
   },
 
   smileyFace: ({ w, h }) => { // face ring; eyes/mouth XOR to holes and strokes

@@ -338,7 +338,8 @@ export async function exportHtmlToPptx(htmlSource, options = {}) {
     // CLI's stderr — without a listener they were discarded silently.
     page.on('console', (msg) => {
       const type = msg.type();
-      if (type === 'warning' || type === 'error') {
+      // puppeteer 23 reports console.warn as 'warn' (CDP says 'warning') — accept both.
+      if (type === 'warn' || type === 'warning' || type === 'error') {
         process.stderr.write(`[page] ${msg.text()}\n`);
       }
     });

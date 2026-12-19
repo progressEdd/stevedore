@@ -238,3 +238,25 @@ test('prstDash scales with stroke width: dash 4,3 at width 3 -> 12,9', () => {
   assert.ok(html.includes('stroke-dasharray="12,9"'), '4-on/3-off ratios × 3px width');
   assert.ok(!html.includes('stroke-dasharray="4,3"'), 'the raw-ratio emission is gone');
 });
+
+// (07-04, todo 11) fractional stroke widths: integer EMU→px rounding in
+// lineOf quantized the 1pt class (12700 EMU = 1.333px — day1 agenda rules,
+// card rows, RR33) to 1px and the no-@w default (7143.75 EMU = 0.75px) to
+// 1px — thin decorative outlines rendered off the PDF witness. 2-decimal
+// px now; integer-width emissions stay byte-identical.
+test('fractional stroke widths: 12700 EMU -> 1.33, no-@w default -> 0.75, integers byte-stable (07-04)', () => {
+  const { html } = render({
+    masters: [{}],
+    slides: [{
+      texts: [
+        { text: 'pt', geom: 'rect', fill: 'FF0000', line: { w: 12700, color: '000000' } },
+        { text: 'def', geom: 'rect', fill: 'FF0000', line: { color: '000000' } },
+        { text: 'two', geom: 'rect', fill: 'FF0000', line: { w: 19050, color: '000000' } },
+      ],
+    }],
+  });
+  assert.ok(html.includes('stroke-width="1.33"'), '12700 EMU -> 1.33px (2 decimals)');
+  assert.ok(html.includes('stroke-width="0.75"'), 'no-@w default -> 0.75px floor (was clamped to 1)');
+  assert.ok(html.includes('stroke-width="2"'), '19050 EMU = 2.0 exact -> "2", integer emissions unchanged');
+});
+

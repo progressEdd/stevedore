@@ -77,3 +77,15 @@ authored 60 px above the visible box), which the no-clip control's native
 slide-edge crop does not. REVERTED per the regression law (07-04 precedent);
 the gap's alternative (drop-vs-clamp for fully-bleed decorations) is the
 recorded follow-up. Fork sync remains DEFERRED as 07-03 records.
+
+### 07-FX3 (phase 07-fidelity-residuals fix loop): border-area stroke alignment — vendor-direct
+
+Uniform CSS borders render as the border AREA, not a stroke centered on the
+border-box edge: the uniform-border shape rect insets by half the stroke
+width, so the PPTX stroke covers exactly the CSS border's box — VERIFICATION
+gap 1 (FR-04 partial: land-e slide 9's y691–692 panel-border strip, 1,168
+red px at 1px stroke-render offset). Text/bg items keep the un-inset rect;
+the pseudo-element and list-shape border paths are recorded follow-ups.
+Landed on this repo's phase branch; fork sync DEFERRED as 07-03 records.
+Fixture: the border-alignment test in render/test/offslide-export.test.mjs;
+canonical evidence: land-e slide 9.

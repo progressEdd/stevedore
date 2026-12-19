@@ -93,6 +93,25 @@ const INSIDE_FIXTURE = `<!DOCTYPE html>
 </section>
 </body></html>`;
 
+// (07-FX3, VERIFICATION gap 1) uniform-border stroke alignment, minimal:
+// one bordered panel. CSS draws the border INSIDE the border-box; a PPTX
+// stroke renders CENTERED on the shape outline — so the exporter insets the
+// uniform-border shape rect by half the stroke width and the stroke covers
+// exactly the CSS border area. 4px border → a 2px inset: the pre-fix
+// geometry (un-inset border-box) differs by 2% — distinguishable at the
+// 0.5% assert tolerance (a 1px border would sit at the tolerance edge).
+// Hand-authored per the fixture-honesty header above.
+const BORDER_ALIGN_FIXTURE = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; }
+  section.slide { width: 1280px; height: 720px; position: relative; background: #fff; }
+</style></head>
+<body>
+<section class="slide">
+  <div style="position:absolute; left:100px; top:100px; width:400px; height:300px; box-sizing:border-box; background:#f7f8f9; border:4px solid #999999;"></div>
+</section>
+</body></html>`;
+
 function exportFixture(html) {
   const fixturePath = writeFixture(html);
   const outDir = mkdtempSync(join(tmpdir(), 'stevedore-offslide-out-'));
@@ -142,8 +161,16 @@ test('stderr names the clipped slides', { skip: SKIP }, () => {
   // clamps the overflowing pre runs at the panel rect (was: only the
   // bottom-straddling probe div clamped). dropped stays 1 (the probe div
   // fully off-slide).
+  // (07-FX3) clamped 3 -> 2: the panel's own shape item was a PHANTOM
+  // clamp pre-fix — its rect (authored via the centerX path) coincided with
+  // the clip bounds (computed via the rect.left path) to within float noise
+  // (~1e-17 in), tripping the cx !== g.x clamp counter without changing the
+  // rect. The half-stroke border inset (VERIFICATION gap 1) moves the shape
+  // rect strictly inside its own clip bounds, retiring the phantom; the
+  // true clamped count is 2 (the overflowing pre + the bottom-straddling
+  // probe div). Recorded per the plan's guard-pass contract.
   assert.match(stderr,
-    /\[page\] dom-to-pptx: slide 1: dropped 1 fully off-slide shape\(s\), clamped 3 partially off-slide shape\(s\)/,
+    /\[page\] dom-to-pptx: slide 1: dropped 1 fully off-slide shape\(s\), clamped 2 partially off-slide shape\(s\)/,
     `the silent off-slide class is now loud on stderr: ${stderr}`);
 });
 
@@ -195,6 +222,44 @@ print('\\n'.join(f'{a} {b} {c} {d}' for a, b, c, d in offs))
     Math.abs(cy - expected.cy) <= tol * expected.cy);
   assert.ok(found,
     `authored box survives within 1%: expected ≈ ${JSON.stringify(expected)}, got ${JSON.stringify(pairs)}`);
+  assert.doesNotMatch(stderr, /dropped \d+ fully off-slide/,
+    `no clip warning when counts are zero: ${stderr}`);
+});
+
+test('uniform border stroke covers the CSS border area — VERIFICATION gap 1 (07-FX3)', { skip: SKIP }, () => {
+  const { outPptx, stderr } = exportFixture(BORDER_ALIGN_FIXTURE);
+  const script = `
+import zipfile, re, sys
+z = zipfile.ZipFile(sys.argv[1])
+xml = z.read('ppt/slides/slide1.xml').decode()
+# the panel is the only shape carrying the 999999 stroke
+blocks = [b for b in re.findall(r'<p:sp>.*?</p:sp>', xml, re.S) if '999999' in b]
+assert len(blocks) == 1, f'expected exactly 1 bordered shape, found {len(blocks)}'
+sp = blocks[0]
+off = re.search(r'<a:off x="(-?\\d+)" y="(-?\\d+)"/>', sp)
+ext = re.search(r'<a:ext cx="(\\d+)" cy="(\\d+)"/>', sp)
+x, y = int(off.group(1)), int(off.group(2))
+cx, cy = int(ext.group(1)), int(ext.group(2))
+# authored border-box (100,100,400,300)px with a 4px border insets 2px:
+# (102,102,396,296)px; px * 9525 = EMU
+for got, want, what in ((x, 971550, 'off.x'), (y, 971550, 'off.y'),
+                        (cx, 3771900, 'ext.cx'), (cy, 2819400, 'ext.cy')):
+    assert abs(got - want) <= want * 0.005, f'{what}: {got} vs {want} (0.5%)'
+ln = re.search(r'<a:ln[^>]*\\bw="(\\d+)"', sp)
+assert ln and int(ln.group(1)) > 0, 'stroke width missing'
+# (07-FX3) the inset only shrinks rects — FR-04's bounds contract is
+# unaffected (reusing this file's existing bounds check)
+offs = re.findall(r'<a:off x="(-?\\d+)" y="(-?\\d+)"/>\\s*<a:ext cx="(\\d+)" cy="(\\d+)"/>', xml)
+pairs = [(int(a), int(b), int(c), int(d)) for a, b, c, d in offs]
+bad = [p for p in pairs if p[0] + p[2] > ${SLIDE_W_EMU} or p[1] + p[3] > ${SLIDE_H_EMU} or p[0] < 0 or p[1] < 0]
+assert not bad, f'{len(bad)} off-slide pairs (FR-04)'
+print(f'bordered shape off=({x},{y}) ext=({cx},{cy}) ln w={ln.group(1)} EMU')
+`;
+  const r = spawnSync('python3', ['-c', script, outPptx], { encoding: 'utf8' });
+  assert.equal(r.status, 0,
+    `uniform-border shape must sit at the half-stroke-inset rect — python said: ${r.stdout}${r.stderr}`);
+  // (07-FX3) the panel is in-frame and the inset only shrinks: no clip
+  // warning may fire.
   assert.doesNotMatch(stderr, /dropped \d+ fully off-slide/,
     `no clip warning when counts are zero: ${stderr}`);
 });

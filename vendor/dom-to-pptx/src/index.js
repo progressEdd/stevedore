@@ -413,21 +413,32 @@ function getCustomShapeType(customShapeName, pptx) {
 // outside the slide. Fully-outside items are dropped; partially-outside items
 // are clamped to the bounds. Items without numeric geometry pass through
 // untouched (tables/text nodes carry their own layout).
-function clipItemsToSlide(items, widthIn, heightIn) {
+// (07-FX1, VERIFICATION gap 1) the clip target is now the EFFECTIVE rect:
+// slide bounds ∩ the accumulated ancestor overflow-clip rect. The slide-
+// bounds-only clip could not retire land-e slide 9's y691–719 band — the
+// reference clips code lines at the .diff-panel/pre bottom, 29 px above the
+// slide bottom. ancestorClip null/absent = slide bounds only (07-03 behavior).
+function clipItemsToSlide(items, widthIn, heightIn, ancestorClip) {
   const stats = { dropped: 0, clamped: 0 };
   const out = [];
+  let bounds = { x: 0, y: 0, w: widthIn, h: heightIn };
+  if (ancestorClip) {
+    bounds = intersectRects(bounds, ancestorClip) || { x: 0, y: 0, w: 0, h: 0 };
+  }
   for (const item of items) {
     const g = item.options;
     if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y) ||
         !Number.isFinite(g.w) || !Number.isFinite(g.h)) { out.push(item); continue; }
-    if (g.x >= widthIn || g.y >= heightIn || g.x + g.w <= 0 || g.y + g.h <= 0) {
+    if (g.x >= bounds.x + bounds.w || g.y >= bounds.y + bounds.h ||
+        g.x + g.w <= bounds.x || g.y + g.h <= bounds.y) {
       stats.dropped++;
       continue;
     }
-    const cx = Math.max(0, Math.min(g.x, widthIn));
-    const cy = Math.max(0, Math.min(g.y, heightIn));
-    const cw = Math.min(g.w, widthIn - cx);
-    const ch = Math.min(g.h, heightIn - cy);
+    const cx = Math.max(bounds.x, Math.min(g.x, bounds.x + bounds.w));
+    const cy = Math.max(bounds.y, Math.min(g.y, bounds.y + bounds.h));
+    const cw = Math.min(g.w, bounds.x + bounds.w - cx);
+    const ch = Math.min(g.h, bounds.y + bounds.h - cy);
+    if (cw <= 0 || ch <= 0) { stats.dropped++; continue; }
     if (cx !== g.x || cy !== g.y || cw !== g.w || ch !== g.h) {
       stats.clamped++;
       g.x = cx; g.y = cy; g.w = cw; g.h = ch;
@@ -435,6 +446,17 @@ function clipItemsToSlide(items, widthIn, heightIn) {
     out.push(item);
   }
   return { items: out, stats };
+}
+
+// (07-FX1, VERIFICATION gap 1) intersection of two rects in slide-inch
+// space; null when disjoint (a fully-clipped subtree — its items then all
+// drop at the chokepoint's bounds check).
+function intersectRects(a, b) {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
 async function processSlide(root, slide, pptx, globalOptions = {}) {
@@ -459,7 +481,7 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
   let domOrderCounter = 0;
 
   // Sync Traversal Function
-  function collect(node, parentSortKey, parentOpacity = 1, inheritedAnimation = null) {
+  function collect(node, parentSortKey, parentOpacity = 1, inheritedAnimation = null, parentClip = null) {
     const order = domOrderCounter++;
 
     let currentSortKey = parentSortKey;
@@ -488,6 +510,31 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
       currentSortKey = parentSortKey.concat([zVal, order]);
     }
 
+    // (07-FX1, VERIFICATION gap 1) ancestor clipping: an element whose
+    // computed overflow is non-visible on either axis clips its descendants
+    // (and its own text-container/pseudo items) at its border-box rect —
+    // browser semantics. The node's OWN items clip at nodeClip too: its
+    // background/border items coincide with its rect (no-op), while its
+    // overflowing text-container runs and ::before/::after boxes are exactly
+    // what the node's own overflow must clip (the land-e pre class).
+    let nodeClip = parentClip;
+    if (nodeType === 1 && nodeStyle) {
+      const clipsDescendants =
+        nodeStyle.overflowX !== 'visible' || nodeStyle.overflowY !== 'visible';
+      if (clipsDescendants) {
+        const r = node.getBoundingClientRect();
+        if (r.width >= 0.5 && r.height >= 0.5) {
+          const own = {
+            x: layoutConfig.offX + (r.left - layoutConfig.rootX) * PX_TO_INCH * layoutConfig.scale,
+            y: layoutConfig.offY + (r.top - layoutConfig.rootY) * PX_TO_INCH * layoutConfig.scale,
+            w: r.width * PX_TO_INCH * layoutConfig.scale,
+            h: r.height * PX_TO_INCH * layoutConfig.scale,
+          };
+          nodeClip = parentClip ? intersectRects(parentClip, own) : own;
+        }
+      }
+    }
+
     // Prepare the item. If it needs async work, it returns a 'job'
     const result = prepareRenderItem(node, { ...layoutConfig, root }, order, pptx, currentSortKey, nodeStyle, {
       ...globalOptions,
@@ -499,7 +546,7 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
       if (result.items) {
         // (07-03, todo 14) clip at the single chokepoint every shape item
         // passes through; stats accumulate per slide for the warning below.
-        const clipped = clipItemsToSlide(result.items, PPTX_WIDTH_IN, PPTX_HEIGHT_IN);
+        const clipped = clipItemsToSlide(result.items, PPTX_WIDTH_IN, PPTX_HEIGHT_IN, nodeClip);
         renderQueue.push(...clipped.items);
         const slideStats = globalOptions._clipStats || (globalOptions._clipStats = {});
         const s = slideStats[globalOptions._slideIndex] || (slideStats[globalOptions._slideIndex] = { dropped: 0, clamped: 0 });
@@ -526,7 +573,7 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
       }
     }
     for (let i = 0; i < childNodes.length; i++) {
-      collect(childNodes[i], currentSortKey, currentOpacity, nextInheritedAnimation);
+      collect(childNodes[i], currentSortKey, currentOpacity, nextInheritedAnimation, nodeClip);
     }
   }
 

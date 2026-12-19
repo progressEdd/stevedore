@@ -11,11 +11,11 @@ candidate for a later phase, and the diagnostics channel
 |---|---|---|
 | Fully rendered | Text + full placeholder inheritance chain (master → layout → slide), runs, fields, links, lists, autofit, vertical-text variants | Semantic HTML markup (`pp-slide`, `pp-shape`, real `<li>`, `<a>`, `<span>` elements) — not a canvas of positioned bytes. Placeholder **geometry** inheritance included (slide → layout → master, exact (type, idx) match first with type-only fallback — decision 9). |
 | Fully rendered | Fills: solid, gradient, pattern; no-fill | Inline SVG `<defs>` per slide. Gradients on degenerate (zero-extent) shapes convert to `userSpaceOnUse` — full-bleed gradient rules paint (06-02). |
-| Fully rendered | 40+ preset geometries | Full path data emitted via the preset geometry path engine; round-corner-family `avLst` adjustment names render the authored corner set (06-04). |
+| Fully rendered | 40+ preset geometries | Full path data emitted via the preset geometry path engine; round-corner-family `avLst` adjustment names render the authored corner set (06-04). Arrow-family presets read `avLst` per OOXML semantics — adj1 = stem thickness, adj2 = head length — oracle-checked against the vendored ECMA table across an adj matrix (07-02). |
 | Fully rendered | Pictures, including crop and SVG blips | Inlined as data URIs — the output file is self-contained. |
 | Fully rendered | Tables | Merged cells, borders, tableStyles banding. |
 | Fully rendered | Groups and connectors | Group child transforms composed. |
-| Fully rendered | Speaker notes, p14 sections, hidden-slide flags | Rendered as metadata in the output. |
+| Fully rendered | Speaker notes, p14 sections, hidden-slide flags | Rendered as metadata in the output; `render/export-slides.mjs` excludes hidden slides from default capture (`.pp-slide:not([hidden])`, one stderr line names the skips, NN.png numbering pairs with the PDF witness — 07-01). |
 | Fully rendered | Timing and transitions | Parsed and embedded as per-slide JSON data in the HTML — recorded, not played. |
 | Fully rendered | Custom geometry (`custGeom`) path space | Declared `a:path` w/h normalizes into the px extent — the path fills its box (06-04); empty path w/h stays raw. |
 | Fully rendered | Line dash presets (`prstDash`) | Preset dash ratios scale with the stroke width (06-02). |
@@ -52,6 +52,15 @@ Local renders use browser-available fonts (no installs, no embedding —
 phase-05 decision); the ground-truth PDF is itself a substituted render, so
 pixel-exact text was never the contract; image-diff thresholds sit above the
 measured floor.
+
+## Export-side note (07-03)
+
+The vendored `dom-to-pptx` export leg clips off-slide shapes: items fully
+outside the slide bounds are dropped, partially-outside items are clamped to
+the bounds, and one warning per slide names the counts (surfaced through the
+CLI into the round-trip log). The fix lives only on this repo's phase branch
+(`vendor/dom-to-pptx/VENDORED.md` records the divergence; upstream fork sync
+deferred). No exported shape exceeds the slide — FR-04 fixture-asserted.
 
 ## Footer band note
 

@@ -63,6 +63,25 @@ const OFFSLIDE_FIXTURE = `<!DOCTYPE html>
 </section>
 </body></html>`;
 
+// (07-FX1, VERIFICATION gap 1) the land-e slide-9 class, minimal: a panel
+// (absolute 100,100 400×300, overflow:hidden, border-box) holding 20 line
+// divs — 400px of content in a 300px clip box. Lines 16–20 live below the
+// panel bottom (y400 abs) but INSIDE the slide: the slide-bounds clip (07-03)
+// passes them; the ancestor clip must drop/clamp them at the panel rect.
+// Hand-authored per the fixture-honesty header above.
+const ANCESTOR_CLIP_FIXTURE = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; }
+  section.slide { width: 1280px; height: 720px; position: relative; background: #fff; }
+</style></head>
+<body>
+<section class="slide">
+  <div style="position:absolute; left:100px; top:100px; width:400px; height:300px; box-sizing:border-box; overflow:hidden; background:#f7f8f9; border:1px solid #999999;">
+${Array.from({ length: 20 }, (_, i) => `    <div style="height:20px; font-size:14px; line-height:20px">line ${String(i + 1).padStart(2, '0')}</div>`).join('\n')}
+  </div>
+</section>
+</body></html>`;
+
 const INSIDE_FIXTURE = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
   body { margin: 0; }
@@ -118,9 +137,38 @@ test('exported pptx contains no off-slide shapes', { skip: SKIP }, () => {
 
 test('stderr names the clipped slides', { skip: SKIP }, () => {
   const { stderr } = exportFixture(OFFSLIDE_FIXTURE);
+  // (07-FX1) clamped 1 -> 3: the fixture's panel carries overflow:hidden and
+  // its <pre> overflows the panel bottom; the ancestor-clip-aware export now
+  // clamps the overflowing pre runs at the panel rect (was: only the
+  // bottom-straddling probe div clamped). dropped stays 1 (the probe div
+  // fully off-slide).
   assert.match(stderr,
-    /\[page\] dom-to-pptx: slide 1: dropped 1 fully off-slide shape\(s\), clamped 1 partially off-slide shape\(s\)/,
+    /\[page\] dom-to-pptx: slide 1: dropped 1 fully off-slide shape\(s\), clamped 3 partially off-slide shape\(s\)/,
     `the silent off-slide class is now loud on stderr: ${stderr}`);
+});
+
+test('ancestor overflow container clips its overflowing children — VERIFICATION gap 1 (07-FX1)', { skip: SKIP }, () => {
+  const { outPptx, stderr } = exportFixture(ANCESTOR_CLIP_FIXTURE);
+  const script = `
+import zipfile, re, sys
+z = zipfile.ZipFile(sys.argv[1])
+xml = z.read('ppt/slides/slide1.xml').decode()
+offs = re.findall(r'<a:off x="(-?\\d+)" y="(-?\\d+)"/>\\s*<a:ext cx="(\\d+)" cy="(\\d+)"/>', xml)
+pairs = [(int(x), int(y), int(cx), int(cy)) for x, y, cx, cy in offs]
+bad = [p for p in pairs if p[0] + p[2] > ${SLIDE_W_EMU} or p[1] + p[3] > ${SLIDE_H_EMU} or p[0] < 0 or p[1] < 0]
+assert not bad, f'{len(bad)} off-slide pairs (FR-04)'
+# panel x-band 100..500 px -> EMU 952500..4762500 (96 px/in, 914400 EMU/in)
+in_band = [p for p in pairs if p[0] >= 952500 - 20000 and p[0] + p[2] <= 4762500 + 20000]
+assert len(in_band) >= 3, f'non-vacuous: only {len(in_band)} panel-x pairs'
+worst = max(p[1] + p[3] for p in in_band)
+print(f'{len(pairs)} pairs, {len(in_band)} in panel x-band, worst bottom {worst} EMU (panel bottom 3810000)')
+sys.exit(0 if worst <= 3810000 + 30000 else 1)
+`;
+  const r = spawnSync('python3', ['-c', script, outPptx], { encoding: 'utf8' });
+  assert.equal(r.status, 0,
+    `panel-clipped lines must not extend past the panel bottom — python said: ${r.stdout}${r.stderr}`);
+  assert.match(stderr, /dropped \d+ fully off-slide/,
+    `the ancestor-clipped lines count into the existing warning: ${stderr}`);
 });
 
 test('fully inside shapes pass through untouched', { skip: SKIP }, () => {

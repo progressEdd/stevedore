@@ -117,14 +117,9 @@ export function resolveLine(spPr, ctx) {
 }
 
 function lineOf(ln, ctx) {
-  // (07-04, todo 11) fractional stroke widths: integer EMU→px rounding
-  // quantized a 1pt stroke (12700 EMU = 1.333px) to 1px and the no-@w
-  // default (7143.75 EMU = 0.75px) to 1px — thin decorative outlines
-  // rendered off the PDF witness. Keep 2-decimal px; floor 0.75 (the
-  // default) instead of 1 — zero/negative authored widths still clamp.
-  const w = Math.round((ln.num('w', 9525 * 0.75) / 9525) * 100) / 100;
+  const w = Math.round(ln.num('w', 9525 * 0.75) / 9525);
   const line = {
-    w: Math.max(w, 0.75), // zero-width strokes render nothing; clamp to the 0.75px default floor
+    w: Math.max(w, 1), // zero-width strokes render nothing; clamp to hairline
     fill: resolveFill(ln, ctx),
     dash: ln.find('a:prstDash')?.attr('val', 'solid') ?? 'solid',
     cap: ln.attr('cap', 'flat'),

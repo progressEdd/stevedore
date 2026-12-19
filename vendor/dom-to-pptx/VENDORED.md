@@ -52,3 +52,13 @@
 this repo's phase branch; upstream fork sync (progressEdd/dom-to-pptx,
 `stevedore-combined`) DEFERRED — record here until synced. Fixture:
 `render/test/offslide-export.test.mjs`; canonical evidence: land-e slide 9.
+
+### 07-FX1 (phase 07-fidelity-residuals fix loop): ancestor-clip-aware export — vendor-direct
+
+`collect()` tracks the accumulated ancestor overflow-clip rect (computed
+overflow non-visible → border-box rect, slide-inch space) and
+`clipItemsToSlide` clips at the effective rect (slide ∩ ancestor) —
+VERIFICATION gap 1 (FR-04 partial: land-e slide 9's y691–719 stray-ink band
+survived the slide-bounds clip). Landed on this repo's phase branch; fork
+sync DEFERRED as 07-03 records. Fixture: the ancestor-clip test in
+`render/test/offslide-export.test.mjs`; canonical evidence: land-e slide 9.

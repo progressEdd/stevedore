@@ -82,6 +82,36 @@ ${Array.from({ length: 20 }, (_, i) => `    <div style="height:20px; font-size:1
 </section>
 </body></html>`;
 
+// (07-FX2, VERIFICATION gap 2) the land-e slide-17 class, minimal: a gradient
+// overlay (CSS gradients export as SVG image items via generateGradientSVG)
+// authored to bleed past the right AND bottom edges — (1000,600 400×250) px
+// against the 1280×720 slide, visible (1000,600 280×120) px. The clamp must
+// CROP it (a:srcRect, content in the authored coordinate space), not resize
+// it. Hand-authored per the fixture-honesty header above.
+const GRADIENT_BLEED_FIXTURE = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; }
+  section.slide { width: 1280px; height: 720px; position: relative; background: #fff; }
+</style></head>
+<body>
+<section class="slide">
+  <div style="position:absolute; left:1000px; top:600px; width:400px; height:250px; background:linear-gradient(90deg, #ff0000, #0000ff)"></div>
+</section>
+</body></html>`;
+
+// (07-FX2) the same gradient shape fully in-frame — the control: no crop,
+// no warning, authored geometry untouched.
+const GRADIENT_INFRAME_FIXTURE = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; }
+  section.slide { width: 1280px; height: 720px; position: relative; background: #fff; }
+</style></head>
+<body>
+<section class="slide">
+  <div style="position:absolute; left:100px; top:100px; width:400px; height:250px; background:linear-gradient(90deg, #ff0000, #0000ff)"></div>
+</section>
+</body></html>`;
+
 const INSIDE_FIXTURE = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
   body { margin: 0; }
@@ -262,4 +292,66 @@ print(f'bordered shape off=({x},{y}) ext=({cx},{cy}) ln w={ln.group(1)} EMU')
   // warning may fire.
   assert.doesNotMatch(stderr, /dropped \d+ fully off-slide/,
     `no clip warning when counts are zero: ${stderr}`);
+});
+
+test('gradient-bleed image crops instead of resizing — VERIFICATION gap 2 (07-FX2)', { skip: SKIP }, () => {
+  const { outPptx, stderr } = exportFixture(GRADIENT_BLEED_FIXTURE);
+  const script = `
+import zipfile, re, sys
+z = zipfile.ZipFile(sys.argv[1])
+xml = z.read('ppt/slides/slide1.xml').decode()
+n = xml.count('<a:srcRect')
+assert n == 1, f'expected exactly 1 a:srcRect, found {n}'
+assert xml.count('<p:pic>') == 1, 'expected exactly one picture'
+pic = re.search(r'<p:pic>.*?</p:pic>', xml, re.S).group(0)
+off = re.search(r'<a:off x="(-?\\d+)" y="(-?\\d+)"/>', pic)
+ext = re.search(r'<a:ext cx="(\\d+)" cy="(\\d+)"/>', pic)
+src = re.search(r'<a:srcRect l="(-?\\d+)" r="(-?\\d+)" t="(-?\\d+)" b="(-?\\d+)"/>', pic)
+x, y = int(off.group(1)), int(off.group(2))
+cx, cy = int(ext.group(1)), int(ext.group(2))
+# authored (1000,600,400,250)px ∩ slide (1280,720) -> visible (1000,600,280,120)px; px × 9525 = EMU
+for got, want, what in ((x, 9525000, 'off.x'), (y, 5715000, 'off.y'),
+                        (cx, 2667000, 'ext.cx'), (cy, 1143000, 'ext.cy')):
+    assert abs(got - want) <= want * 0.01, f'{what}: {got} vs {want} (1%)'
+# crop fractions: right 120px of 400 -> r=30000; bottom 130px of 250 -> b=52000
+assert abs(int(src.group(2)) - 30000) <= 500, f'srcRect r: {src.group(2)}'
+assert abs(int(src.group(4)) - 52000) <= 500, f'srcRect b: {src.group(4)}'
+print(f'pic off=({x},{y}) ext=({cx},{cy}) srcRect l={src.group(1)} r={src.group(2)} t={src.group(3)} b={src.group(4)}')
+`;
+  const r = spawnSync('python3', ['-c', script, outPptx], { encoding: 'utf8' });
+  assert.equal(r.status, 0,
+    `gradient-bleed crop — python said: ${r.stdout}${r.stderr}`);
+  // FR-04 under the crop: every emitted off/ext pair stays in bounds.
+  const b = parseSlideGeometry(outPptx);
+  assert.equal(b.status, 0,
+    `FR-04 holds under the crop — python said: ${b.stdout}${b.stderr}`);
+  // The item still counts as clamped — the per-slide warning is unchanged.
+  assert.match(stderr, /clamped 1 partially off-slide/,
+    `the warning still fires for the cropped item: ${stderr}`);
+});
+
+test('in-frame gradient passes through uncropped — VERIFICATION gap 2 control (07-FX2)', { skip: SKIP }, () => {
+  const { outPptx, stderr } = exportFixture(GRADIENT_INFRAME_FIXTURE);
+  const script = `
+import zipfile, re, sys
+z = zipfile.ZipFile(sys.argv[1])
+xml = z.read('ppt/slides/slide1.xml').decode()
+assert '<a:srcRect' not in xml, 'in-frame gradient must not carry a crop'
+assert xml.count('<p:pic>') == 1, 'expected exactly one picture'
+pic = re.search(r'<p:pic>.*?</p:pic>', xml, re.S).group(0)
+off = re.search(r'<a:off x="(-?\\d+)" y="(-?\\d+)"/>', pic)
+ext = re.search(r'<a:ext cx="(\\d+)" cy="(\\d+)"/>', pic)
+x, y = int(off.group(1)), int(off.group(2))
+cx, cy = int(ext.group(1)), int(ext.group(2))
+# authored (100,100 400×250)px; px × 9525 = EMU, within 1%
+for got, want, what in ((x, 952500, 'off.x'), (y, 952500, 'off.y'),
+                        (cx, 3810000, 'ext.cx'), (cy, 2381250, 'ext.cy')):
+    assert abs(got - want) <= want * 0.01, f'{what}: {got} vs {want} (1%)'
+print(f'pic off=({x},{y}) ext=({cx},{cy})')
+`;
+  const r = spawnSync('python3', ['-c', script, outPptx], { encoding: 'utf8' });
+  assert.equal(r.status, 0,
+    `in-frame gradient control — python said: ${r.stdout}${r.stderr}`);
+  assert.doesNotMatch(stderr, /off-slide/,
+    `no clip warning when the gradient is fully in-frame: ${stderr}`);
 });

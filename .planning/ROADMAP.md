@@ -6,17 +6,38 @@
 
 ## Next up
 
-**none — roadmap complete**
+- [ ] **Phase 07: fidelity-residuals** — deliver the four banked pending todos (11–14)
 
 ## Phases
 
 <!-- live phases only — shipped phases are archived to RELEASES.md at the archive cadence -->
 
 - [x] **Phase 06: render-residuals** — deliver the 2 pending todos: todo 09's latent `p:style` theme-reference fill resolution and todo 10's nine review-time render-fidelity gap classes (gradient-stroked zero-extent paint, footer-rule extent, anchored-text placement, custGeom path scaling, prstDash ratios, roundRect adj, tight-box overflow, list padding, connector viewport)
+- [ ] **Phase 07: fidelity-residuals** — deliver the four banked pending todos (11–14)
 
 ## Phase details
 
 <!-- live phases only -->
+
+### Phase 07: fidelity-residuals
+
+- **Goal:** Deliver the four banked pending todos — 11 thin-stroke outline offsets, 12 hidden-slide render crash, 13 arrow-preset adj swap, 14 off-slide code export — closing the remaining non-floor deck-gate residual classes and fixing the export leg.
+- **Depends on:** Phase 06 (rides its deck-gate machinery; p06 diff artifacts are the regression targets)
+- **Requirements:** FR-01 … FR-05
+- **Success criteria** (what must be TRUE):
+  1. Thin-stroke outlines land at the PDF witness — page-1 frame, page-7 card row, page-6 bracket measured against the p06 diff artifacts; residual font-floor stays accepted (FR-01)
+  2. Non-default-adj arrows render the authored shape — OOXML adj semantics in `arrow()`/`notchedRightArrow`, family audited, paint-level proportion fixture green (FR-02)
+  3. `export-slides.mjs` exits 0 on hidden-slide decks by default, skipping hidden slides with a stderr notice; fixture green (FR-03)
+  4. Exported pptx carries no off-slide shapes; land-e slide 9 drops from 12.41% to its siblings' 5–8% band on regeneration (FR-04)
+  5. Live deck gate on Day1–4 runs clean — captures complete, numbering pairs with the PDF, no newly flagged pages beyond the floor (FR-05)
+
+Plans:
+- [x] 07-01: Hidden-slide capture — default `.pp-slide:not([hidden])` + stderr skip notice + regression fixture (wave 1)
+- [x] 07-02: Arrow-family adj semantics — OOXML stem/head reading + vendored-table oracle + family audit (wave 2)
+- [x] 07-03: Export leg — off-slide shape clipping in vendor/dom-to-pptx + FR-04 fixture + canonical land-e measurement (wave 3)
+- [x] 07-04: Thin-stroke outline offsets — classify, fix what the pipeline rounds, measure the reduction (wave 4)
+- [x] 07-05: Live deck-vs-pdf gate — scrambled-formatting Day1–4, full chain from scratch (wave 5)
+- [x] 07-06: reference/fidelity.md phase-07 rows + full-suite sweep + phase sign-off (wave 6)
 
 ### Phase 06: render-residuals
 

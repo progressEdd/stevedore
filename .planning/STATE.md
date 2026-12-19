@@ -1,12 +1,12 @@
 ---
-next_action: /skill:define
-progress: shipped
+next_action: /skill:review
+progress: executed
 ---
 
 # State
 
-**Phase:** 06 render-residuals
-**Status:** shipped — VERIFICATION PASSED (round 2, all deck-gated arms ran live): 0/0 requirements · 6/6 decisions · 17/17 verifies · 0 gaps — roadmap complete; todos 09/10 closed
+**Phase:** 07 fidelity-residuals
+**Status:** executed — 6 plans (07-01…07-06) run sequentially on one implement branch and merged into master, the phase's landing branch (PR #152, disposition pr); awaiting review
 
 <!--
 STATE.md is the router surface. The frontmatter (next_action, progress) is the

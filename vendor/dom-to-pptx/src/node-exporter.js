@@ -334,6 +334,15 @@ export async function exportHtmlToPptx(htmlSource, options = {}) {
     const selector = options.selector || '.slide';
     console.log(`Running programmatic extraction for slide elements matching: ${selector}`);
 
+    // (07-03, todo 14) surface the page-side warnings (clip counts) through the
+    // CLI's stderr — without a listener they were discarded silently.
+    page.on('console', (msg) => {
+      const type = msg.type();
+      if (type === 'warning' || type === 'error') {
+        process.stderr.write(`[page] ${msg.text()}\n`);
+      }
+    });
+
     let dataUrl;
     try {
       dataUrl = await page.evaluate(

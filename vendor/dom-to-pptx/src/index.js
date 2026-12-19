@@ -158,6 +158,13 @@ export async function exportToPptx(target, options = {}) {
     }
 
     await processSlide(root, slide, pptx, slideOptions);
+    // (07-03, todo 14) one warning per slide naming the clip counts — the
+    // off-slide class used to be silent (land-e slide 9: TextBoxes y134-935
+    // on a 720px slide, 12.41% flagged ink).
+    const clipStats = slideOptions._clipStats && slideOptions._clipStats[slideIndex];
+    if (clipStats && (clipStats.dropped > 0 || clipStats.clamped > 0)) {
+      console.warn(`dom-to-pptx: slide ${slideIndex + 1}: dropped ${clipStats.dropped} fully off-slide shape(s), clamped ${clipStats.clamped} partially off-slide shape(s) to the slide bounds`);
+    }
     slideAnimations[slideIndex] = slideOptions._animations;
     slideIndex++;
   }
@@ -402,6 +409,34 @@ function getCustomShapeType(customShapeName, pptx) {
   return pptx.ShapeType.rect;
 }
 
+// (07-03, todo 14) Off-slide clipping: the export leg must not write shapes
+// outside the slide. Fully-outside items are dropped; partially-outside items
+// are clamped to the bounds. Items without numeric geometry pass through
+// untouched (tables/text nodes carry their own layout).
+function clipItemsToSlide(items, widthIn, heightIn) {
+  const stats = { dropped: 0, clamped: 0 };
+  const out = [];
+  for (const item of items) {
+    const g = item.options;
+    if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y) ||
+        !Number.isFinite(g.w) || !Number.isFinite(g.h)) { out.push(item); continue; }
+    if (g.x >= widthIn || g.y >= heightIn || g.x + g.w <= 0 || g.y + g.h <= 0) {
+      stats.dropped++;
+      continue;
+    }
+    const cx = Math.max(0, Math.min(g.x, widthIn));
+    const cy = Math.max(0, Math.min(g.y, heightIn));
+    const cw = Math.min(g.w, widthIn - cx);
+    const ch = Math.min(g.h, heightIn - cy);
+    if (cx !== g.x || cy !== g.y || cw !== g.w || ch !== g.h) {
+      stats.clamped++;
+      g.x = cx; g.y = cy; g.w = cw; g.h = ch;
+    }
+    out.push(item);
+  }
+  return { items: out, stats };
+}
+
 async function processSlide(root, slide, pptx, globalOptions = {}) {
   const rootRect = root.getBoundingClientRect();
   const PPTX_WIDTH_IN = globalOptions._slideWidth || 10;
@@ -462,8 +497,14 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
 
     if (result) {
       if (result.items) {
-        // Push items immediately to queue (data might be missing but filled later)
-        renderQueue.push(...result.items);
+        // (07-03, todo 14) clip at the single chokepoint every shape item
+        // passes through; stats accumulate per slide for the warning below.
+        const clipped = clipItemsToSlide(result.items, PPTX_WIDTH_IN, PPTX_HEIGHT_IN);
+        renderQueue.push(...clipped.items);
+        const slideStats = globalOptions._clipStats || (globalOptions._clipStats = {});
+        const s = slideStats[globalOptions._slideIndex] || (slideStats[globalOptions._slideIndex] = { dropped: 0, clamped: 0 });
+        s.dropped += clipped.stats.dropped;
+        s.clamped += clipped.stats.clamped;
       }
       if (result.job) {
         // Push the promise-returning function to the task list

@@ -62,3 +62,18 @@ VERIFICATION gap 1 (FR-04 partial: land-e slide 9's y691–719 stray-ink band
 survived the slide-bounds clip). Landed on this repo's phase branch; fork
 sync DEFERRED as 07-03 records. Fixture: the ancestor-clip test in
 `render/test/offslide-export.test.mjs`; canonical evidence: land-e slide 9.
+
+### 07-FX2 (phase 07-fidelity-residuals fix loop): gradient-preserving clamp — vendor-direct — REVERTED
+
+Attempted clamp-by-crop for image items (pptxgenjs `sizing:{type:'crop'}`,
+`<a:srcRect>` relative to the authored w/h, `a:ext` = the visible box) to
+retire VERIFICATION gap 2 (FR-04 partial: the 07-03 clamp resized land-e
+slide 17's two .vs-side::after gradient overlays, 20.83% → 37.80%). The
+crop landed and fired correctly (a:srcRect in slide17.xml; FR-04 held, 327
+pairs / 0 off-slide) and improved slide 17 38.27% → 26.54%, but NOT the
+≤ 21.0 restoration bar (baseline 20.83 / no-clip 20.81): the crop faithfully
+expresses the post-07-FX1 EFFECTIVE clip (slide ∩ .vs-side ancestor rect,
+authored 60 px above the visible box), which the no-clip control's native
+slide-edge crop does not. REVERTED per the regression law (07-04 precedent);
+the gap's alternative (drop-vs-clamp for fully-bleed decorations) is the
+recorded follow-up. Fork sync remains DEFERRED as 07-03 records.

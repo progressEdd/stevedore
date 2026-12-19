@@ -40,6 +40,8 @@ Plans:
 - [x] 07-06: reference/fidelity.md phase-07 rows + full-suite sweep + phase sign-off (wave 6)
 - [x] 07-FX1: fix round-1 gap 1 — ancestor-clip-aware export: collect() tracks the overflow-clip rect, clipItemsToSlide clips at slide ∩ ancestor; land-e slide 9 10.76 → 9.17% (PARTIAL, honest-verdict discipline), y691–719 code-line ink retired, FR-04 holds deck-wide (wave 7)
 - [x] 07-FX2: fix round-1 gap 2 — gradient-preserving a:srcRect crop attempted, measured (slide 17 38.27 → 26.54, bar ≤ 21.0) and REVERTED per the regression law; drop-vs-clamp follow-up recorded (wave 7)
+- [x] 07-FX3: fix round-2 gap 1 — border-area stroke alignment (half-stroke inset on uniform-border shape rects, fixture-pinned): land-e slide 9 9.17 → 8.93% FLAGGED→ok, strip 1,168 → 585, glyph floor proven rasterization-level by construction (PARTIAL, accept record complete) (wave 8)
+- [x] 07-FX4: fix round-2 gap 2 — converter srcRect crop semantics fixed (window-mapped img, root cause of FX2's miss) + 07-FX2's a:srcRect crop re-landed: land-e slide 17 38.27 → 20.40% (bar ≤ 21.0, baseline 20.83) RESTORED (wave 8)
 
 ### Phase 06: render-residuals
 

@@ -3,8 +3,6 @@
 **Gathered:** 2026-12-18 — via `/skill:define` grilling
 
 **GitHub parent:** #139
-
-**GitHub parent:** #139
 **Landing branch:** master
 
 ## Goal

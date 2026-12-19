@@ -40,18 +40,29 @@ function textCtx(el, rctx, slide) {
   };
 }
 
-// srcRect l/t/r/b per-mille (0..1000). CSS object-position percentage p maps
-// so that p% of the container aligns with p% of the image; to show the crop
-// window [l, 1000-r] × [t, 1000-b]:
-//   const wl = 1000 - l - r, ht = 1000 - t - b;
-//   px = wl > 0 ? (l / wl) * 100 : 50;  py = ht > 0 ? (t / ht) * 100 : 50;
-// object-fit:cover scales the image so the crop window fills the box.
-function cropStyle(srcRect) {
+// (07-FX4, VERIFICATION gap 2) srcRect l/t/r/b per-mille (0..1000). PPTX
+// semantics: the crop window [l,1000-r] x [t,1000-b] of the SOURCE image
+// stretches to fill the picture frame (a:stretch) — the frame shows exactly
+// that sub-rect, non-uniformly if the window and frame aspects differ.
+// Exact CSS expression, independent of the image's natural size: an img
+// sized so the window maps 1:1 onto the frame (w*1000/wl x h*1000/ht),
+// absolutely positioned so the window's top-left sits at the frame origin
+// (left:-(l/wl)*w, top:-(t/ht)*h); the caller's frame box carries
+// overflow:hidden and clips the rest. The previous object-fit:cover +
+// percentage-positioning trick was mathematically wrong: its
+// p = 100*l/(1000-l-r) is not the cover-overflow alignment (which depends
+// on the rendered overflow, i.e. the image's natural size; a symmetric crop
+// must land at 50%, not 100*l/(1000-2*l)) — the window rendered shifted,
+// which is the residual that left 07-FX2's slide-17 crop at 26.54% vs the
+// 20.81% no-clip control (misattributed there to LibreOffice; the roundtrip
+// renders in chromium through this converter).
+function cropStyle(srcRect, w, h) {
   const { l = 0, t = 0, r = 0, b = 0 } = srcRect ?? {};
-  const wl = 1000 - l - r, ht = 1000 - t - b;
-  const px = wl > 0 ? (l / wl) * 100 : 50;
-  const py = ht > 0 ? (t / ht) * 100 : 50;
-  return `width:100%;height:100%;object-fit:cover;object-position:${px}% ${py}%`;
+  const wl = Math.max(1, 1000 - l - r); // degenerate (fully cropped) axis: guarded, never NaN
+  const ht = Math.max(1, 1000 - t - b);
+  const px = (v) => Math.round(v * 100) / 100;
+  return `position:absolute;left:${px(-(l / wl) * w)}px;top:${px(-(t / ht) * h)}px` +
+    `;width:${px((w * 1000) / wl)}px;height:${px((h * 1000) / ht)}px;object-fit:fill`;
 }
 
 // parse-side ctx for graphicFrame content (tables now, charts and SmartArt
@@ -71,8 +82,15 @@ function missingImageBox() {
 
 function elementBox(el, rctx, slide, off = null) {
   const g = el.geom ?? { x: 0, y: 0, w: 0, h: 0, rot: 0 };
+  // (07-FX4, VERIFICATION gap 2) a srcRect-cropped picture clips at its
+  // frame: the window-mapped img (cropStyle) is larger than the box and
+  // offset negatively — the box must clip it (PPTX frame semantics).
+  const imgCrop = el.image && !el.image.unsupported && !el.image.videoPart &&
+    el.image.srcRect && (el.image.srcRect.l || el.image.srcRect.t ||
+      el.image.srcRect.r || el.image.srcRect.b) ? el.image.srcRect : null;
   let style = `left:${g.x - (off?.x ?? 0)}px;top:${g.y - (off?.y ?? 0)}px;width:${g.w}px;height:${g.h}px`;
   if (g.rot) style += `;transform:rotate(${g.rot / 60000}deg);transform-origin:center`;
+  if (imgCrop) style += ';overflow:hidden';
   // geometry SVG sits BEHIND the semantic text, filling the same box
   const svg = (el.kind === 'sp' || el.kind === 'cxnSp' || el.kind === 'graphicFrame')
     ? geometrySvg(el, rctx, `pp${rctx.slideIndex ?? 0}e${el.id}`) : '';
@@ -98,7 +116,7 @@ function elementBox(el, rctx, slide, off = null) {
       const s = el.image.srcRect;
       const cropped = s && (s.l || s.t || s.r || s.b);
       inner = srcUri
-        ? `<img class="pp-img" src="${srcUri}" alt="" style="${cropped ? cropStyle(s) : 'width:100%;height:100%;object-fit:fill'}">`
+        ? `<img class="pp-img" src="${srcUri}" alt="" style="${cropped ? cropStyle(s, g.w, g.h) : 'width:100%;height:100%;object-fit:fill'}">`
         : missingImageBox();
     }
   } else if (el.kind === 'sp' || el.kind === 'cxnSp') {

@@ -89,3 +89,16 @@ the pseudo-element and list-shape border paths are recorded follow-ups.
 Landed on this repo's phase branch; fork sync DEFERRED as 07-03 records.
 Fixture: the border-alignment test in render/test/offslide-export.test.mjs;
 canonical evidence: land-e slide 9.
+
+### 07-FX4 (phase 07-fidelity-residuals fix loop): a:srcRect crop RE-LANDED — vendor-direct
+
+07-FX2's crop policy (clamped image items crop via pptxgenjs
+sizing:{type:'crop'} / <a:srcRect>, authored w/h preserved) is re-landed by
+reverting 07-FX2's revert (4c2fc8d): the revert's trigger — land-e slide 17
+stuck at 26.54% vs the 20.81% no-clip control — was NOT the crop; it was the
+roundtrip converter's broken srcRect->object-position math (the window
+rendered shifted), fixed in extract/src/render/slide.js in the same plan
+(07-FX4 Task 1 — this repo's code, not the vendor fork). Rotated images and
+non-image items keep the resize clamp. VERIFICATION gap 2. Fork sync
+DEFERRED as 07-03 records. Fixture: the gradient-bleed crop tests in
+render/test/offslide-export.test.mjs; canonical evidence: land-e slide 17.

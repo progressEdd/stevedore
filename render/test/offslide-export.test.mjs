@@ -1,0 +1,152 @@
+// (07-03, todo 14, FR-04) off-slide export fixture: every <a:off>/<a:ext>
+// pair the vendored dom-to-pptx export leg writes must stay within the slide
+// bounds (12192000 × 6858000 EMU), the clip warning must name the clipped
+// slides on stderr, and in-frame shapes must pass through untouched.
+//
+// FIXTURE-HONESTY EXCEPTION (07-03): this fixture is HAND-AUTHORED by design.
+// The stevedore converter's geometry pass keeps everything in-frame, so it
+// never emits off-slide boxes — the vendored exporter's contract with
+// ARBITRARY HTML is the only honest witness for the clip chokepoint. The
+// canonical land-e pair (00-supporting-files/data/land-e-tests, slide 9:
+// TextBoxes y134-935 on a 720px slide, 12.41% flagged ink pre-fix) remains
+// the live evidence; see 07-03-SUMMARY.md.
+//
+// Skipped unless STEVEDORE_CHROMIUM_PATH is set — run under:
+//     nix shell nixpkgs#chromium --command env \
+//       STEVEDORE_CHROMIUM_PATH=$(command -v chromium) \
+//       node --test render/test/offslide-export.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const VENDOR_ROOT = join(ROOT, 'vendor/dom-to-pptx');
+const SKIP = process.env.STEVEDORE_CHROMIUM_PATH
+  ? false
+  : 'requires STEVEDORE_CHROMIUM_PATH (nix shell nixpkgs#chromium)';
+
+// 13.333in × 7.5in slide = 1280 × 720 px at the exporter's 96 px/in.
+const SLIDE_W_EMU = 12192000;
+const SLIDE_H_EMU = 6858000;
+const EMU_PER_PX = SLIDE_W_EMU / 1280; // 9525
+
+function writeFixture(html) {
+  const dir = mkdtempSync(join(tmpdir(), 'stevedore-offslide-'));
+  const path = join(dir, 'fixture.html');
+  writeFileSync(path, html);
+  return path;
+}
+
+// Land-e slide-9 class reproduced minimally: a 597×595 panel at (40,60)
+// whose 60-line <pre> overflows the panel bottom (655px), plus one
+// fully-off-slide div (left:1400px, beyond the 1280px slide) and one
+// partially-off-slide div straddling the right AND bottom edges
+// (1200,650 200×150). The pre's line boxes are sized so its overflow ends
+// inside the slide (≤720px) — the deterministic clip counts (dropped 1,
+// clamped 1) come from the two probe divs, the panel class from the pre.
+const OFFSLIDE_FIXTURE = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; }
+  section.slide { width: 1280px; height: 720px; position: relative; background: #fff; }
+</style></head>
+<body>
+<section class="slide">
+  <div style="position:absolute; left:40px; top:60px; width:597px; height:595px; background:#f8f8f8; border:1px solid #ccc; overflow:hidden;">
+    <pre style="margin:0; font:9px/1.15 monospace;">${Array.from({ length: 60 }, (_, i) => `line ${String(i).padStart(2, '0')} — const value${i} = compute(${i});`).join('\n')}</pre>
+  </div>
+  <div style="position:absolute; left:1400px; top:100px; width:120px; height:90px; background:#f00;"></div>
+  <div style="position:absolute; left:1200px; top:650px; width:200px; height:150px; background:#00f;"></div>
+</section>
+</body></html>`;
+
+const INSIDE_FIXTURE = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; }
+  section.slide { width: 1280px; height: 720px; position: relative; background: #fff; }
+</style></head>
+<body>
+<section class="slide">
+  <div style="position:absolute; left:100px; top:100px; width:300px; height:200px; background:#f00;"></div>
+</section>
+</body></html>`;
+
+function exportFixture(html) {
+  const fixturePath = writeFixture(html);
+  const outDir = mkdtempSync(join(tmpdir(), 'stevedore-offslide-out-'));
+  const outPptx = join(outDir, 'out.pptx');
+  const r = spawnSync(process.execPath,
+    [join(VENDOR_ROOT, 'bin/cli-exporter.js'), fixturePath,
+      '-o', outPptx, '-s', 'section', '--width', '13.333', '--height', '7.5'],
+    { cwd: VENDOR_ROOT, encoding: 'utf8', timeout: 180000,
+      env: { ...process.env, PUPPETEER_SKIP_DOWNLOAD: '1',
+             PUPPETEER_EXECUTABLE_PATH: process.env.STEVEDORE_CHROMIUM_PATH } });
+  assert.equal(r.status, 0, `exporter exit 0 (got ${r.status})\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
+  return { outPptx, stderr: r.stderr, stdout: r.stdout };
+}
+
+// Reads every <a:off>/<a:ext> pair out of slide1.xml; exits 1 if any pair is
+// off-slide (the FR-04 assert), prints the counts otherwise.
+function parseSlideGeometry(outPptx) {
+  const script = `
+import zipfile, re, sys
+z = zipfile.ZipFile(sys.argv[1])
+xml = z.read('ppt/slides/slide1.xml').decode()
+offs = re.findall(r'<a:off x="(-?\\d+)" y="(-?\\d+)"/>\\s*<a:ext cx="(\\d+)" cy="(\\d+)"/>', xml)
+bad = [(x, y, cx, cy) for x, y, cx, cy in ((int(a), int(b), int(c), int(d)) for a, b, c, d in offs)
+       if x + cx > ${SLIDE_W_EMU} or y + cy > ${SLIDE_H_EMU} or x < 0 or y < 0]
+print(f'{len(offs)} pairs, {len(bad)} off-slide')
+sys.exit(1 if bad else 0)
+`;
+  const r = spawnSync('python3', ['-c', script, outPptx], { encoding: 'utf8' });
+  return r;
+}
+
+test('exported pptx contains no off-slide shapes', { skip: SKIP }, () => {
+  const { outPptx } = exportFixture(OFFSLIDE_FIXTURE);
+  const r = parseSlideGeometry(outPptx);
+  assert.equal(r.status, 0,
+    `FR-04: every <a:off>/<a:ext> within slide bounds — python said: ${r.stdout}${r.stderr}`);
+  const m = r.stdout.match(/(\d+) pairs/);
+  assert.ok(m, `python reported pair counts: ${r.stdout}`);
+  assert.ok(Number(m[1]) >= 3,
+    `non-vacuous export: panel + clipped items produce ≥ 3 shape pairs (got ${m[1]})`);
+});
+
+test('stderr names the clipped slides', { skip: SKIP }, () => {
+  const { stderr } = exportFixture(OFFSLIDE_FIXTURE);
+  assert.match(stderr,
+    /\[page\] dom-to-pptx: slide 1: dropped 1 fully off-slide shape\(s\), clamped 1 partially off-slide shape\(s\)/,
+    `the silent off-slide class is now loud on stderr: ${stderr}`);
+});
+
+test('fully inside shapes pass through untouched', { skip: SKIP }, () => {
+  const { outPptx, stderr } = exportFixture(INSIDE_FIXTURE);
+  const r = parseSlideGeometry(outPptx);
+  assert.equal(r.status, 0, `inside fixture: no off-slide pairs — ${r.stdout}${r.stderr}`);
+  // Authored box (100,100 300×200 px) → EMU within 1% (inch rounding is
+  // legitimate; clipping is not).
+  const expected = { x: 100 * EMU_PER_PX, y: 100 * EMU_PER_PX, cx: 300 * EMU_PER_PX, cy: 200 * EMU_PER_PX };
+  const script = `
+import zipfile, re, sys
+z = zipfile.ZipFile(sys.argv[1])
+xml = z.read('ppt/slides/slide1.xml').decode()
+offs = re.findall(r'<a:off x="(-?\\d+)" y="(-?\\d+)"/>\\s*<a:ext cx="(\\d+)" cy="(\\d+)"/>', xml)
+print('\\n'.join(f'{a} {b} {c} {d}' for a, b, c, d in offs))
+`;
+  const pr = spawnSync('python3', ['-c', script, outPptx], { encoding: 'utf8' });
+  const pairs = pr.stdout.trim().split('\n').filter(Boolean).map((l) => l.split(' ').map(Number));
+  const tol = 0.01;
+  const found = pairs.some(([x, y, cx, cy]) =>
+    Math.abs(x - expected.x) <= tol * expected.x &&
+    Math.abs(y - expected.y) <= tol * expected.y &&
+    Math.abs(cx - expected.cx) <= tol * expected.cx &&
+    Math.abs(cy - expected.cy) <= tol * expected.cy);
+  assert.ok(found,
+    `authored box survives within 1%: expected ≈ ${JSON.stringify(expected)}, got ${JSON.stringify(pairs)}`);
+  assert.doesNotMatch(stderr, /dropped \d+ fully off-slide/,
+    `no clip warning when counts are zero: ${stderr}`);
+});

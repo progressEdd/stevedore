@@ -2086,11 +2086,33 @@ function prepareRenderItem(node, config, domOrder, pptx, effectiveZIndex, comput
         options: { data: shapeSvg, x, y, w, h, rotate: rotation },
       });
     } else {
+      // (07-FX3, VERIFICATION gap 1) CSS border semantics for uniform
+      // borders: the border occupies the OUTER w of the border-box, while a
+      // PPTX/SVG stroke renders centered on the shape outline — so the shape
+      // rect insets by half the stroke width: the stroke then covers exactly
+      // the border area, and fill+stroke still cover the full border-box
+      // (stroke [edge-w, edge], fill from edge-w/2 inward — overlapping, no
+      // gap). Without the inset the stroke straddles the border-box edge:
+      // land-e slide 9's 1px #999 panel border renders 2px antialiased at
+      // y691-692 (583/585 red px) where chromium draws one crisp row at
+      // y691 — the panel-border strip class VERIFICATION gap 1 names.
+      // Text/bg items keep the un-inset element rect (the w/2 difference is
+      // sub-tolerance; text sits inside padding anyway). The pseudo-element
+      // and list-shape border paths are follow-ups (no land-e slide-9 item
+      // uses them).
+      let shapeX = x, shapeY = y, shapeW = w, shapeH = h;
+      if (hasUniformBorder) {
+        const halfBorderIn = (borderWidth / 2) * PX_TO_INCH * config.scale;
+        shapeX += halfBorderIn;
+        shapeY += halfBorderIn;
+        shapeW = Math.max(0, shapeW - 2 * halfBorderIn);
+        shapeH = Math.max(0, shapeH - 2 * halfBorderIn);
+      }
       const shapeOpts = {
-        x,
-        y,
-        w,
-        h,
+        x: shapeX,
+        y: shapeY,
+        w: shapeW,
+        h: shapeH,
         rotate: rotation,
         ...(useSolidFill && {
           fill: { color: bgColorObj.hex || 'FFFFFF', transparency: transparency },

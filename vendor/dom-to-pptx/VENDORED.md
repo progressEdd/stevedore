@@ -44,3 +44,11 @@
 - Local deltas vs upstream v2.1.2: the union of the branches above
 - Excluded from this copy: node_modules/, dist/ (built by scripts/setup-roundtrip.sh), lockfiles
 - Synced: 2026-11-24 via scripts/vendor-sync.sh (02-FX9: fix/real-mono-typeface)
+
+### 07-03 (phase 07-fidelity-residuals): off-slide clipping — vendor-direct
+
+`clipItemsToSlide` chokepoint in `src/index.js` + per-slide warning +
+`node-exporter.js` console forwarding (todo 14, FR-04). Landed directly on
+this repo's phase branch; upstream fork sync (progressEdd/dom-to-pptx,
+`stevedore-combined`) DEFERRED — record here until synced. Fixture:
+`render/test/offslide-export.test.mjs`; canonical evidence: land-e slide 9.

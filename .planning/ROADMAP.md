@@ -38,6 +38,8 @@ Plans:
 - [x] 07-04: Thin-stroke outline offsets — classify, fix what the pipeline rounds, measure the reduction (wave 4)
 - [x] 07-05: Live deck-vs-pdf gate — scrambled-formatting Day1–4, full chain from scratch (wave 5)
 - [x] 07-06: reference/fidelity.md phase-07 rows + full-suite sweep + phase sign-off (wave 6)
+- [x] 07-FX1: fix round-1 gap 1 — ancestor-clip-aware export: collect() tracks the overflow-clip rect, clipItemsToSlide clips at slide ∩ ancestor; land-e slide 9 10.76 → 9.17% (PARTIAL, honest-verdict discipline), y691–719 code-line ink retired, FR-04 holds deck-wide (wave 7)
+- [x] 07-FX2: fix round-1 gap 2 — gradient-preserving a:srcRect crop attempted, measured (slide 17 38.27 → 26.54, bar ≤ 21.0) and REVERTED per the regression law; drop-vs-clamp follow-up recorded (wave 7)
 
 ### Phase 06: render-residuals
 

@@ -6,7 +6,7 @@ progress: executed
 # State
 
 **Phase:** 07 fidelity-residuals
-**Status:** executed — 6 plans (07-01…07-06) run sequentially on one implement branch and merged into master, the phase's landing branch (PR #152, disposition pr); awaiting review
+**Status:** executed — 6 plans + 2 fix plans (07-FX1, 07-FX2) sequential on the phase's implement branch; PR #152 carries them all (disposition pr); awaiting re-verification
 
 <!--
 STATE.md is the router surface. The frontmatter (next_action, progress) is the

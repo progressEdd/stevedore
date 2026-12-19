@@ -311,8 +311,15 @@ export const PRESETS = {
   },
   notchedRightArrow: ({ w, h, adj1 = 50000, adj2 = 50000, adj3 = 25000 }) => {
     // (07-02, todo 13) shares arrow()'s OOXML adj mapping (adj1 stem,
-    // adj2 head); adj3 = tail notch depth (ss×adj3/100000), as before.
-    const notch = ss(w, h) * (adj3 / 100000);
+    // adj2 head). The 07-02 oracle matrix (vendored PPTX2HTML table = the
+    // ECMA-376 guides — the spec) shows the vendored notch point is
+    // x1 = dy1×dx2/hd2: derived from stem half-height × head length, NOT an
+    // independent adj3 (the vendored av carries only adj1/adj2). Identical
+    // to ss×adj3/100000 at the OOXML defaults (both = ss/4); adj3 is
+    // accepted but unused — recorded in 07-02-SUMMARY.
+    const dy1 = (h * adj1) / 200000;                   // stem half-height
+    const dx2 = ss(w, h) * (adj2 / 100000);           // head length
+    const notch = (dy1 * dx2) / (h / 2);              // vendored x1 guide
     return poly([...arrow({ w, h, adj1, adj2 }), [notch, h / 2]]);
   },
 

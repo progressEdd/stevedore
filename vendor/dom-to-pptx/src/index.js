@@ -441,23 +441,7 @@ function clipItemsToSlide(items, widthIn, heightIn, ancestorClip) {
     if (cw <= 0 || ch <= 0) { stats.dropped++; continue; }
     if (cx !== g.x || cy !== g.y || cw !== g.w || ch !== g.h) {
       stats.clamped++;
-      if (item.type === 'image' && !g.rotate) {
-        // (07-FX2, VERIFICATION gap 2) clamp by cropping, not resizing.
-        // Image items carry content in their own coordinate space (gradient
-        // SVGs, photos) — resizing distorts it: land-e slide 17's two
-        // .vs-side::after gradient overlays went 20.83% -> 37.80% when the
-        // 07-03 clamp resized them. pptxgenjs sizing crop emits <a:srcRect>
-        // percentages relative to the item's FULL w/h and sets a:ext to the
-        // crop box — so keep g.w/g.h AUTHORED (they feed the percentages),
-        // move x/y to the clamped corner, and the crop selects the visible
-        // sub-rect at 1:1: a:off=(cx,cy), a:ext=(cw,ch) — in bounds (FR-04),
-        // content undistorted (PowerPoint's native slide-edge crop, in-file).
-        // Rotated images keep the resize clamp (crop math is axis-aligned).
-        g.sizing = { type: 'crop', x: cx - g.x, y: cy - g.y, w: cw, h: ch };
-        g.x = cx; g.y = cy;
-      } else {
-        g.x = cx; g.y = cy; g.w = cw; g.h = ch;
-      }
+      g.x = cx; g.y = cy; g.w = cw; g.h = ch;
     }
     out.push(item);
   }

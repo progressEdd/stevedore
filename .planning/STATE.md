@@ -6,7 +6,7 @@ progress: executed
 # State
 
 **Phase:** 07 fidelity-residuals
-**Status:** executed — fix round 2: 07-FX3 (border-area stroke alignment, slide 9 8.93% ok, PARTIAL with measured glyph-floor evidence) + 07-FX4 (converter srcRect semantics + crop re-land, slide 17 20.40% restored) on the phase's implement branch; PR #152 carries all 10 plans @ 159a825 (disposition pr); awaiting re-verification
+**Status:** executed — fix round 3: 07-FX5 measured both remaining FR-04 levers to closure (sub-px geometry reverted per the regression law; the font-floor re-open answered by measurement: no-op) — accept record complete, net diff empty, record commits 159a825..6588974 pushed for the user's hand-merge; awaiting re-verification
 
 <!--
 STATE.md is the router surface. The frontmatter (next_action, progress) is the

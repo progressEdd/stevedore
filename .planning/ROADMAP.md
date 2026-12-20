@@ -42,6 +42,7 @@ Plans:
 - [x] 07-FX2: fix round-1 gap 2 — gradient-preserving a:srcRect crop attempted, measured (slide 17 38.27 → 26.54, bar ≤ 21.0) and REVERTED per the regression law; drop-vs-clamp follow-up recorded (wave 7)
 - [x] 07-FX3: fix round-2 gap 1 — border-area stroke alignment (half-stroke inset on uniform-border shape rects, fixture-pinned): land-e slide 9 9.17 → 8.93% FLAGGED→ok, strip 1,168 → 585, glyph floor proven rasterization-level by construction (PARTIAL, accept record complete) (wave 8)
 - [x] 07-FX4: fix round-2 gap 2 — converter srcRect crop semantics fixed (window-mapped img, root cause of FX2's miss) + 07-FX2's a:srcRect crop re-landed: land-e slide 17 38.27 → 20.40% (bar ≤ 21.0, baseline 20.83) RESTORED (wave 8)
+- [x] 07-FX5: fix round-3 gap 1 — both remaining levers closed by measurement: fractional-px converter geometry landed then REVERTED per the regression law (slide 8 +0.15 pp reproducible; quantization mechanism disproved) + in-chromium font probe = measured no-op (family component of the glyph floor is zero); accept record complete, net diff empty (wave 9)
 
 ### Phase 06: render-residuals
 

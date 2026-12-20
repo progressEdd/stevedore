@@ -44,21 +44,26 @@ Scope: stevedore-repo sessions from Fri 2026-12-18 and Sat 2026-12-19 — the fu
 
 ## Implementation time per plan
 
-Measured per plan — executor-session time plus the implementing model. *Total* = session wall-clock; *Work* = inference + tool execution (these sessions have no human waits and no dispatch monitoring, so Work ≈ Total — the difference is inter-turn overhead). All ten ran on qwen (`maya/qwen4-35b-a3b` — the `dispatch-plan.sh --model` override from `.pi/planning.json`, verified by each session's opening `model_change` event):
+Per plan, with the implementing model. All ten ran on qwen (`maya/qwen4-35b-a3b` — the `dispatch-plan.sh --model` override from `.pi/planning.json`, verified by each session's opening `model_change` event). Column definitions:
 
-| Plan | Model | Total | Work | (inference + tools) | SUMMARY claims | Notes |
+- **Work** — all machine time for the plan: model inference + tool execution (bash/test runs, regens, image diffs, file reads) + inter-turn dispatch overhead. Excludes human wait (none in these sessions — a dispatched executor never pauses for a human).
+- **Inference** — pure model generation time only: the sum of each response's `durationMs` in the session log (thinking + token generation, per turn). It does **not** include tool execution — that difference is `Work − Inference` (e.g. 07-03: 30.3m work vs 21.0m inference → ~9m of land-e regen and test runs).
+- **Summary** — the `duration:` value the executor self-reported in the plan's `NN-SUMMARY.md` frontmatter. It is the executor's estimate for the **entire plan run** (all tasks, tests, measurements) — *not* the time spent writing the summary file. Treat as unreliable: inflated 3–15× on code-heavy plans (caveat below).
+- **Total** — executor-session wall-clock (first→last event). Work ≈ Total here; the small gap is inter-turn overhead.
+
+| Plan | Model | Work | Inference | Summary | Total | Notes |
 |---|---|---|---|---|---|---|
-| 07-01 hidden slides | qwen | 3.1m | 3.0m | 2.7 + 0.3 | 25min | code + fixture + docs |
-| 07-02 arrow adj | qwen | 8.3m | 8.2m | 8.1 + 0.2 | ~40min | + oracle fixture, family audit |
-| 07-03 export clip | qwen | 30.4m | 30.3m | 21.0 + 9.2 | ~55min | measurement-heavy (land-e regen) |
-| 07-04 thin strokes | qwen | 70.5m | 68.3m | 56.7 + 5.9 | ≈1h | heaviest: pre/post diff + component classification |
-| 07-05 deck gate | qwen | 12.2m | 12.2m | 9.0 + 3.2 | 45min | 4 decks × full chain |
-| 07-06 docs/sign-off | qwen | 2.6m | 2.5m | 2.3 + 0.2 | 40min | sweep + fidelity.md + SUMMARY |
-| 07-FX1 ancestor clip | qwen | 26.9m | 26.7m | 24.0 + 2.6 | ~80min | RED witness + regen |
-| 07-FX2 crop attempt | qwen | 14.7m | 14.6m | 11.5 + 3.1 | 30min | landed → measured → reverted |
-| 07-FX3 border inset | qwen | 40.4m | 40.3m | 33.7 + 3.7 | 45min | regen + glyph-floor probe |
-| 07-FX4 crop re-land | qwen | 7.6m | 7.5m | 5.8 + 1.6 | ~75min | converter fix + revert-of-revert + regen |
-| **Total** | | **3h37m** | **3h34m** | 2h55m + 39m | — | |
+| 07-01 hidden slides | qwen | 3.0m | 2.7m | 25min | 3.1m | code + fixture + docs |
+| 07-02 arrow adj | qwen | 8.2m | 8.1m | ~40min | 8.3m | + oracle fixture, family audit |
+| 07-03 export clip | qwen | 30.3m | 21.0m | ~55min | 30.4m | measurement-heavy (land-e regen) |
+| 07-04 thin strokes | qwen | 68.3m | 56.7m | ≈1h | 70.5m | heaviest: pre/post diff + component classification |
+| 07-05 deck gate | qwen | 12.2m | 9.0m | 45min | 12.2m | 4 decks × full chain |
+| 07-06 docs/sign-off | qwen | 2.5m | 2.3m | 40min | 2.6m | sweep + fidelity.md + SUMMARY |
+| 07-FX1 ancestor clip | qwen | 26.7m | 24.0m | ~80min | 26.9m | RED witness + regen |
+| 07-FX2 crop attempt | qwen | 14.6m | 11.5m | 30min | 14.7m | landed → measured → reverted |
+| 07-FX3 border inset | qwen | 40.3m | 33.7m | 45min | 40.4m | regen + glyph-floor probe |
+| 07-FX4 crop re-land | qwen | 7.5m | 5.8m | ~75min | 7.6m | converter fix + revert-of-revert + regen |
+| **Total** | | **3h34m** | **2h55m** | — | **3h37m** | |
 
 ## Plan authorship by model
 

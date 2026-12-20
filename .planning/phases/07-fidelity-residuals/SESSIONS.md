@@ -44,30 +44,30 @@ Scope: stevedore-repo sessions from Fri 2026-12-18 and Sat 2026-12-19 — the fu
 
 ## Implementation time per plan
 
-Measured executor-session work time (inference + tool execution; these sessions have no human waits and no dispatch monitoring, so work ≈ wall):
+Measured per plan — executor-session time plus the implementing model. *Total* = session wall-clock; *Work* = inference + tool execution (these sessions have no human waits and no dispatch monitoring, so Work ≈ Total — the difference is inter-turn overhead). All ten ran on qwen (`maya/qwen4-35b-a3b` — the `dispatch-plan.sh --model` override from `.pi/planning.json`, verified by each session's opening `model_change` event):
 
-| Plan | Work | (inference + tools) | SUMMARY claims | Notes |
-|---|---|---|---|---|
-| 07-01 hidden slides | 3.0m | 2.7 + 0.3 | 25min | code + fixture + docs |
-| 07-02 arrow adj | 8.2m | 8.1 + 0.2 | ~40min | + oracle fixture, family audit |
-| 07-03 export clip | 30.3m | 21.0 + 9.2 | ~55min | measurement-heavy (land-e regen) |
-| 07-04 thin strokes | 68.3m | 56.7 + 5.9 | ≈1h | heaviest: pre/post diff + component classification |
-| 07-05 deck gate | 12.2m | 9.0 + 3.2 | 45min | 4 decks × full chain |
-| 07-06 docs/sign-off | 2.5m | 2.3 + 0.2 | 40min | sweep + fidelity.md + SUMMARY |
-| 07-FX1 ancestor clip | 26.7m | 24.0 + 2.6 | ~80min | RED witness + regen |
-| 07-FX2 crop attempt | 14.6m | 11.5 + 3.1 | 30min | landed → measured → reverted |
-| 07-FX3 border inset | 40.3m | 33.7 + 3.7 | 45min | regen + glyph-floor probe |
-| 07-FX4 crop re-land | 7.5m | 5.8 + 1.6 | ~75min | converter fix + revert-of-revert + regen |
-| **Total** | **3h34m** | 2h55m + 39m | — | |
+| Plan | Model | Total | Work | (inference + tools) | SUMMARY claims | Notes |
+|---|---|---|---|---|---|---|
+| 07-01 hidden slides | qwen | 3.1m | 3.0m | 2.7 + 0.3 | 25min | code + fixture + docs |
+| 07-02 arrow adj | qwen | 8.3m | 8.2m | 8.1 + 0.2 | ~40min | + oracle fixture, family audit |
+| 07-03 export clip | qwen | 30.4m | 30.3m | 21.0 + 9.2 | ~55min | measurement-heavy (land-e regen) |
+| 07-04 thin strokes | qwen | 70.5m | 68.3m | 56.7 + 5.9 | ≈1h | heaviest: pre/post diff + component classification |
+| 07-05 deck gate | qwen | 12.2m | 12.2m | 9.0 + 3.2 | 45min | 4 decks × full chain |
+| 07-06 docs/sign-off | qwen | 2.6m | 2.5m | 2.3 + 0.2 | 40min | sweep + fidelity.md + SUMMARY |
+| 07-FX1 ancestor clip | qwen | 26.9m | 26.7m | 24.0 + 2.6 | ~80min | RED witness + regen |
+| 07-FX2 crop attempt | qwen | 14.7m | 14.6m | 11.5 + 3.1 | 30min | landed → measured → reverted |
+| 07-FX3 border inset | qwen | 40.4m | 40.3m | 33.7 + 3.7 | 45min | regen + glyph-floor probe |
+| 07-FX4 crop re-land | qwen | 7.6m | 7.5m | 5.8 + 1.6 | ~75min | converter fix + revert-of-revert + regen |
+| **Total** | | **3h37m** | **3h34m** | 2h55m + 39m | — | |
 
-## Plan authorship vs implementation by model
+## Plan authorship by model
 
-**Implementation (code, tests, measurements, SUMMARYs): all 10 plans by qwen (`maya/qwen4-35b-a3b`) — zero by glm.** Every executor session opened with `model_change → maya/qwen4-35b-a3b` (the `dispatch-plan.sh --model` override from `.pi/planning.json`, applied at spawn time).
+All ten plans were **implemented by qwen** — the Model column above. Authorship of the plan *documents* split by where each set was written:
 
-| Plan set | Authored by | Implemented by | Evidence |
-|---|---|---|---|
-| 07-01 … 07-06 (original six) | **qwen** — nested "Plan phase 07…" subagent (118m) inside the define session, which had switched to qwen at 19:34 and never switched back; the subagent's result confirms "Plans written: 07-01-PLAN.md … 07-06-PLAN.md" | qwen | executor sessions 22:22 → 00:30, all `model_change: maya/qwen4-35b-a3b` |
-| 07-FX1 … 07-FX4 (fix plans) | **glm-5.3** — nested "Fix-plan…" subagents inside review r1 (FX1/FX2, 25m) and review r2 (FX3/FX4, 30m), both glm sessions; their results name the files written | qwen | executor sessions 05:12–05:53 and 16:07–16:55, all `model_change: maya/qwen4-35b-a3b` |
+| Plan set | Authored by | Authoring evidence |
+|---|---|---|
+| 07-01 … 07-06 (original six) | **qwen** — nested "Plan phase 07…" subagent (118m) inside the define session, which had switched to qwen at 19:34 and never switched back | the subagent's result confirms "Plans written: 07-01-PLAN.md … 07-06-PLAN.md" |
+| 07-FX1 … 07-FX4 (fix plans) | **glm-5.3** — nested "Fix-plan…" subagents inside review r1 (FX1/FX2, 25m) and review r2 (FX3/FX4, 30m), both glm sessions | their results name the files written |
 
 Mechanism (confirmed from `.pi/agents/*.md`: *"model: deliberately unpinned — the executor inherits the session model"*): bash-dispatched agents get the planning.json override; nested `subagent` calls inherit the parent session's model at dispatch time. The authorship split is therefore an artifact of *where* each plan was written — define (post-switch, on qwen) vs the review sessions (glm) — not of any per-plan model choice.
 
@@ -75,7 +75,7 @@ One-line summary: **glm planned the fixes, qwen planned the originals, and qwen 
 
 ## Work-time accounting
 
-Total unique work across the phase: **8.7h** (520.7m), decomposed:
+Total unique work across the phase: **8.7h** (520.7m), decomposed (the executors' *Total* column above sums to 3h37m wall vs 3h34m work — their ~3m share of the overhead row below):
 
 | Component | Time |
 |---|---|
@@ -86,9 +86,9 @@ Total unique work across the phase: **8.7h** (520.7m), decomposed:
 | Local tool execution (bash, tests, regens, image diffs, reads) | ~48m |
 | Inter-turn dispatch overhead | ~9m |
 
-**Excluded by the duration definition:** 4h03m of human-response wait (grilling answers 23m, review-skill re-invocation idle 2h34m + 1h02m, forensics 4m) and 3h37m of dispatch-monitor polling in orchestrator sessions (watching the separately-dispatched executors — double-counted by construction, ≈ the executors' own 3h34m total). Wall-clock across all sessions was 16.4h over a ~21.5h calendar window.
+**Excluded by the duration definition:** 4h03m of human-response wait (grilling answers 23m, review-skill re-invocation idle 2h34m + 1h02m, forensics 4m) and 3h37m of dispatch-monitor polling in orchestrator sessions (watching the separately-dispatched executors — double-counted by construction, ≈ the executors' own 3h37m wall total). Wall-clock across all sessions was 16.4h over a ~21.5h calendar window.
 
-**Model split of unique work:** qwen4-35b-a3b ≈ **6h47m (78%)** — research 17m, all 10 plan implementations 3h34m, all verification 36m, define's post-switch turns + nested plan-writer ~2h20m. glm-5.3 ≈ **1h54m (22%)** — forensics 36m, orchestration turns + the two glm-inherited fix-plan writers across review r1/r2 and the implement sessions. Per-plan authorship vs implementation: see the breakdown section above — plan implementation was 100% qwen.
+**Model split of unique work:** qwen4-35b-a3b ≈ **6h47m (78%)** — research 17m, all 10 plan implementations 3h34m, all verification 36m, define's post-switch turns + nested plan-writer ~2h20m. glm-5.3 ≈ **1h54m (22%)** — forensics 36m, orchestration turns + the two glm-inherited fix-plan writers across review r1/r2 and the implement sessions. Per-plan models: see the *Implementation time per plan* table (Model column) and the *Plan authorship by model* section — plan implementation was 100% qwen.
 
 **Caveat — SUMMARY durations are unreliable:** the `duration:` frontmatter fields are the executor's self-reported estimates, inflated 3–15× on the code-heavy plans vs actual work time (07-06: claimed 40min, actual 2.5m; FX4: claimed ~75min, actual 7.5m). Measurement-heavy plans (07-04, FX3) match well. The short times are real: the plans were prescriptive enough that the local maya/qwen4-35b-a3b executor completed 07-01 (edit + 3-test chromium fixture + docs) in 3 minutes — verified in the session log, and verifier round 1 independently re-ran everything green.
 

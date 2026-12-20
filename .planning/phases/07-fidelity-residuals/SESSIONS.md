@@ -95,6 +95,8 @@ Total unique work across the phase: **8.7h** (520.7m), decomposed (the executors
 
 **Model split of unique work:** qwen4-35b-a3b ≈ **6h47m (78%)** — research 17m, all 10 plan implementations 3h34m, all verification 36m, define's post-switch turns + nested plan-writer ~2h20m. glm-5.3 ≈ **1h54m (22%)** — forensics 36m, orchestration turns + the two glm-inherited fix-plan writers across review r1/r2 and the implement sessions. Per-plan models: see the *Implementation time per plan* table (Model column) and the *Plan authorship by model* section — plan implementation was 100% qwen.
 
+**Exact model variants:** the local `maya/qwen4-35b-a3b` endpoint (localhost:8099, up since Dec 18) serves **Qwen4-35B-A3B FITQ 4.0 bpw** (`qwen4-fitq-4.0bpw` — maya's recommended quant, the one-file 30.2 GB package with MTP drafter + n-gram table) via the `maya-qwen4moe` engine on the **HIP (AMD ROCm) backend**, with q8 KV cache, 128K context, auto MTP+n-gram drafting, F16 mmproj vision (unused this phase — text only), the fitq-4.0bpw calibration file, and the refusal-direction ablation loaded but off. glm-5.3 = z.ai's hosted GLM-5.3 (default session model).
+
 **Caveat — SUMMARY durations are unreliable:** the `duration:` frontmatter fields are the executor's self-reported estimates, inflated 3–15× on the code-heavy plans vs actual work time (07-06: claimed 40min, actual 2.5m; FX4: claimed ~75min, actual 7.5m). Measurement-heavy plans (07-04, FX3) match well. The short times are real: the plans were prescriptive enough that the local maya/qwen4-35b-a3b executor completed 07-01 (edit + 3-test chromium fixture + docs) in 3 minutes — verified in the session log, and verifier round 1 independently re-ran everything green.
 
 ## Plan assessment

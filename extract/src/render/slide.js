@@ -65,6 +65,13 @@ function cropStyle(srcRect, w, h) {
     `;width:${px((w * 1000) / wl)}px;height:${px((h * 1000) / ht)}px;object-fit:fill`;
 }
 
+// (07-FX5, VERIFICATION gap 1) 2-dp px emission: geom now carries fractional
+// px (pptx/slide.js's px helper), and the box arithmetic (SmartArt off
+// subtraction, group bbox fallbacks) can leave float tails (97.49 − 42.37 =
+// 55.120000000000005) — round every emitted dimension to 2 dp so the html
+// stays stable and the sub-px geometry survives exactly.
+const fmt = (v) => Math.round(v * 100) / 100;
+
 // parse-side ctx for graphicFrame content (tables now, charts and SmartArt
 // in 01-05's later tasks): everything the content parsers need from rctx
 function frameParseCtx(el, rctx) {
@@ -88,7 +95,7 @@ function elementBox(el, rctx, slide, off = null) {
   const imgCrop = el.image && !el.image.unsupported && !el.image.videoPart &&
     el.image.srcRect && (el.image.srcRect.l || el.image.srcRect.t ||
       el.image.srcRect.r || el.image.srcRect.b) ? el.image.srcRect : null;
-  let style = `left:${g.x - (off?.x ?? 0)}px;top:${g.y - (off?.y ?? 0)}px;width:${g.w}px;height:${g.h}px`;
+  let style = `left:${fmt(g.x - (off?.x ?? 0))}px;top:${fmt(g.y - (off?.y ?? 0))}px;width:${fmt(g.w)}px;height:${fmt(g.h)}px`;
   if (g.rot) style += `;transform:rotate(${g.rot / 60000}deg);transform-origin:center`;
   if (imgCrop) style += ';overflow:hidden';
   // geometry SVG sits BEHIND the semantic text, filling the same box
@@ -211,7 +218,7 @@ function renderElements(elements, rctx, slide, off = null) {
     const y = (gr ? gr.y : Math.min(...run.map(e => e.geom?.y ?? 0))) - by;
     const w = gr ? gr.w : Math.max(...run.map(e => (e.geom?.x ?? 0) + (e.geom?.w ?? 0))) - x - bx;
     const h = gr ? gr.h : Math.max(...run.map(e => (e.geom?.y ?? 0) + (e.geom?.h ?? 0))) - y - by;
-    out.push(`  <div class="pp-group" style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotate(${el.groupRot / 60000}deg);transform-origin:center">` +
+    out.push(`  <div class="pp-group" style="position:absolute;left:${fmt(x)}px;top:${fmt(y)}px;width:${fmt(w)}px;height:${fmt(h)}px;transform:rotate(${el.groupRot / 60000}deg);transform-origin:center">` +
       `\n${run.map(e => elementBox(e, rctx, slide, { x: x + bx, y: y + by })).join('\n')}\n  </div>`);
     i = j;
   }

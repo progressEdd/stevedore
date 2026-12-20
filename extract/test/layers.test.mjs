@@ -201,7 +201,8 @@ test('title ph without xfrm inherits the layout title box (type match, idx 42949
     }],
   });
   assert.ok(html.includes('Real title'));
-  assert.ok(html.includes('left:120px;top:143px'), 'the layout title rect inherited');
+  // (07-FX5) authored y 1365250 EMU = 143.33 px at 2-dp (was Math.round → 143)
+  assert.ok(html.includes('left:120px;top:143.33px'), 'the layout title rect inherited');
   assert.ok(!html.includes('Layout title prompt'));
 });
 

@@ -34,10 +34,9 @@ test('sub-pixel child space survives: a 1905×1905 EMU chExt scales its children
     }],
   });
   // kx = 1905000/1905 = 1000, dx = 952500 − 0; child (476,476) 952×952 EMU
-  // → x' = 952500 + 476000 = 1428500 EMU → 149.97 px emitted at 2-dp (07-FX5);
-  // w' = 952000 EMU → 99.95 px (was Math.round → 150/100 integer px)
-  assert.ok(html.includes('left:149.97px;top:149.97px;width:99.95px;height:99.95px'),
-    'child maps through the sub-pixel scale, rounded once at 2-dp (07-FX5)');
+  // → x' = 952500 + 476000 = 1428500 EMU = 149.97 → 150 px; w' = 952000 = 99.95 → 100 px
+  assert.ok(html.includes('left:150px;top:150px;width:100px;height:100px'),
+    'child maps through the sub-pixel scale, rounded once');
   assert.ok(!html.includes('width:0px;height:0px'), 'no collapsed children');
 });
 

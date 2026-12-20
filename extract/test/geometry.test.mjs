@@ -126,8 +126,7 @@ test('bentConnector3 renders the elbow route (H→V→H), adj1 splitting the hor
       }],
     }],
   });
-  // (07-FX5) authored cy 2876425 EMU = 301.99 px at 2-dp (was Math.round → 302)
-  assert.ok(html.includes('M0,0 L12,0 L12,301.99 L24,301.99'), 'the 3-segment elbow path (adj1 default 50000 → x1 = 12)');
+  assert.ok(html.includes('M0,0 L12,0 L12,302 L24,302'), 'the 3-segment elbow path (adj1 default 50000 → x1 = 12)');
   assert.equal(diagnostics.items.filter(d => /geometry preset bentConnector3 approximated/.test(d.msg)).length, 0,
     'a real preset now — no approx diagnostic');
 });

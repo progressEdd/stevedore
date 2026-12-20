@@ -83,9 +83,7 @@ test('pre-rendered drawing: full shape rendering through the shared walker, zero
   const frameAt = html.indexOf('left:96px;top:96px');
   assert.ok(frameAt > 0, 'frame box positioned by its p:xfrm');
   const inside = html.slice(frameAt);
-  // (07-FX5) child x 1000000 EMU = 104.99 px at 2-dp (was Math.round → 105);
-  // frame-relative 104.99 − 96 = 8.99
-  assert.ok(inside.includes('left:8.99px'), 'child at frame-relative position (104.99px absolute - 96px frame)');
+  assert.ok(inside.includes('left:9px'), 'child at frame-relative position (105px absolute - 96px frame)');
   assert.equal(diagnostics.items.length, 0, 'pre-rendered SmartArt is free fidelity — no diagnostics: '
     + JSON.stringify(diagnostics.items));
 });

@@ -136,15 +136,7 @@ export function geometrySvg(element, rctx, idPrefix) {
   // connector class) gain viewport. Stroke overhang still relies on
   // overflow:visible as in 05-01.
   const ext = built ? pathExtent(built.path) : { maxX: 0, maxY: 0 };
-  // (07-FX5, VERIFICATION gap 1) the viewport tracks the (now fractional)
-  // box exactly: the Math.ceil on the path extent was harmless while boxes
-  // were integer (a closed preset's path touches the box edges, so
-  // ceil(ext) <= box) but would grow a fractional box's viewport past the
-  // box by up to 1 px, re-quantizing the very geometry this lever recovers.
-  // Integer boxes and the (05-01) degenerate clamp are byte-identical (their
-  // path extents are integers); the (06-02) bracket class keeps its
-  // over-extent viewport.
-  const vw = Math.max(w, 1, ext.maxX), vh = Math.max(h, 1, ext.maxY);
+  const vw = Math.max(w, 1, Math.ceil(ext.maxX)), vh = Math.max(h, 1, Math.ceil(ext.maxY));
   return `<svg class="pp-geom" viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}" preserveAspectRatio="none" style="position:absolute;left:0;top:0;overflow:visible">` +
     (defs.length ? `\n  <defs>${defs.join('')}</defs>` : '') +
     `\n  <path d="${built?.path ?? `M0,0 H${w} V${h} H0 Z`}" fill="${fillAttr}" fill-rule="evenodd"${transformAttr}${strokeAttrs}/>` +

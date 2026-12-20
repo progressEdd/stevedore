@@ -59,9 +59,7 @@ test('unknown preset teapot: bbox path AND exactly ONE approx diagnostic (addOnc
     masters: [{}],
     slides: [{ texts: [{ text: 'a', geom: 'teapot' }, { text: 'b', geom: 'teapot' }] }],
   });
-  // (07-FX5) default cy 1325563 EMU = 139.17 px at 2-dp — the bbox regex
-  // accepts the fractional height (V\d+ matched only the old integer px)
-  assert.ok((html.match(/M0,0 H960 V[\d.]+ H0 Z/g) ?? []).length >= 2, 'bbox paths for both shapes');
+  assert.ok((html.match(/M0,0 H960 V\d+ H0 Z/g) ?? []).length >= 2, 'bbox paths for both shapes');
   const teapotDiags = diagnostics.items.filter(d => d.msg === 'geometry preset teapot approximated');
   assert.equal(teapotDiags.length, 1, 'two teapots, ONE diagnostic — addOnce proven');
   assert.equal(teapotDiags[0].kind, 'approx');
@@ -172,9 +170,8 @@ test('vertical zero-extent connector (cx=0) paints with a clamped viewBox', () =
       }],
     }],
   });
-  // (07-FX5) authored cy 2876425 EMU = 301.99 px at 2-dp (was Math.round → 302)
-  assert.ok(html.includes('viewBox="0 0 1 301.99"'), 'width clamped to 1');
-  assert.ok(html.includes('M0,301.99 L0,0'), 'vertical line path');
+  assert.ok(html.includes('viewBox="0 0 1 302"'), 'width clamped to 1');
+  assert.ok(html.includes('M0,302 L0,0'), 'vertical line path');
 });
 
 // (06-02) gradient-stroked zero-extent connectors paint: the
@@ -203,9 +200,8 @@ test('horizontal zero-extent rule: gradient converts to userSpaceOnUse across th
 
 test('vertical zero-extent rule: userSpaceOnUse gradient along the 302px axis', () => {
   const { html } = render({ masters: [{}], slides: [{ rels: [], shapes: GRAD_VRULE }] });
-  // (07-FX5) authored cy 2876425 EMU = 301.99 px at 2-dp (was Math.round → 302)
-  assert.ok(html.includes('M0,301.99 L0,0'), 'vertical line path');
-  assert.ok(/gradientUnits="userSpaceOnUse"[^>]*y2="301.99"/.test(html), 'vertical gradient mapped onto the extent');
+  assert.ok(html.includes('M0,302 L0,0'), 'vertical line path');
+  assert.ok(/gradientUnits="userSpaceOnUse"[^>]*y2="302"/.test(html), 'vertical gradient mapped onto the extent');
 });
 
 test('non-degenerate gradient fills stay objectBoundingBox (byte-stable)', () => {
@@ -241,27 +237,4 @@ test('prstDash scales with stroke width: dash 4,3 at width 3 -> 12,9', () => {
   });
   assert.ok(html.includes('stroke-dasharray="12,9"'), '4-on/3-off ratios × 3px width');
   assert.ok(!html.includes('stroke-dasharray="4,3"'), 'the raw-ratio emission is gone');
-});
-
-test('fractional-px geometry survives emission — VERIFICATION gap 1 (07-FX5)', () => {
-  // 924593/9525 = 97.07 px; 5661851/9525 = 594.42 px — the 07-FX3
-  // half-stroke-inset class (authored bottom 691.49): integer-px rounding
-  // re-centered the stroke at 691.0; 2-dp emission reproduces the rect.
-  // (07-FX5 deviation: the plan's 924892 EMU is 97.10 px, not 97.07 — the
-  // plan's own comment "Math.round(97.0701)=97" pins 924593 EMU.)
-  const { html, diagnostics } = render({
-    masters: [{}],
-    slides: [{
-      texts: [{
-        text: 'panel', geom: 'roundRect', fill: 'F7F8F9',
-        line: { w: 9525, color: '999999' },
-        x: 924593, y: 924593, cx: 5661851, cy: 5661851,
-      }],
-    }],
-  });
-  assert.ok(html.includes('left:97.07px;top:97.07px;width:594.42px;height:594.42px'),
-    'the .pp-el box carries the authored fractional rect');
-  assert.ok(html.includes('width="594.42" height="594.42"'),
-    'the geometry SVG viewport tracks the fractional box (the old Math.ceil grew it to 595)');
-  assert.equal(diagnostics.hasErrors, false);
 });

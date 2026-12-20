@@ -20,18 +20,7 @@ import { parseTiming } from './timing.js';
 import { parseTransition } from './transition.js';
 
 const EMU_PER_PX = 9525;
-// (07-FX5, VERIFICATION gap 1) 2-dp fractional px: the authored EMU carry
-// sub-pixel geometry — the export leg's 07-FX3 half-stroke border insets
-// (land-e slide 9's panel: top 97.07, height 594.42, bottom 691.49 px) and
-// every fractional text line-box rect — and Math.round(emu/9525) quantized
-// them to integer px: the roundtrip re-centered the panel-bottom stroke at
-// 691.0 instead of the authored 691.49, rendering row 691 at ~50% coverage
-// where the reference draws one crisp row (07-FX3-SUMMARY's border class,
-// 3,413 px ≈ 0.37 pp), and every .pp-el text box sat up to 0.5 px off its
-// authored position (the glyph floor's position component). The (05-03)
-// round-once-at-emission policy is unchanged — the rounding grain refines
-// from 1 px to 0.01 px.
-const px = (emu) => Math.round((emu / EMU_PER_PX) * 100) / 100;
+const px = (emu) => Math.round(emu / EMU_PER_PX);
 
 // canonical prefixes the parser understands — a mc:Choice requiring one of
 // these namespaces contains markup we can walk; anything else falls back
@@ -235,7 +224,8 @@ function withTf(el, tf) {
   };
   const m = applySteps(e, tf);
   el.geom = {
-    x: px(m.x), y: px(m.y), w: px(m.w), h: px(m.h),
+    x: Math.round(m.x / EMU_PER_PX), y: Math.round(m.y / EMU_PER_PX),
+    w: Math.round(m.w / EMU_PER_PX), h: Math.round(m.h / EMU_PER_PX),
     rot: el.geom.rot,
   };
   el.geomEmu = m;
@@ -327,7 +317,8 @@ function groupElements(node, layer, ctx, tf, relsPart) {
   // PARENT space — map them through the OUTER steps only
   const r = applySteps(t.rect, tf ?? []);
   const rect = {
-    x: px(r.x), y: px(r.y), w: px(r.w), h: px(r.h),
+    x: Math.round(r.x / EMU_PER_PX), y: Math.round(r.y / EMU_PER_PX),
+    w: Math.round(r.w / EMU_PER_PX), h: Math.round(r.h / EMU_PER_PX),
   };
   const out = [];
   for (const child of node.children) {

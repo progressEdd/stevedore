@@ -6,14 +6,14 @@
 
 ## Next up
 
-- [ ] **Phase 07: fidelity-residuals** — deliver the four banked pending todos (11–14)
+**none — roadmap complete**
 
 ## Phases
 
 <!-- live phases only — shipped phases are archived to RELEASES.md at the archive cadence -->
 
 - [x] **Phase 06: render-residuals** — deliver the 2 pending todos: todo 09's latent `p:style` theme-reference fill resolution and todo 10's nine review-time render-fidelity gap classes (gradient-stroked zero-extent paint, footer-rule extent, anchored-text placement, custGeom path scaling, prstDash ratios, roundRect adj, tight-box overflow, list padding, connector viewport)
-- [ ] **Phase 07: fidelity-residuals** — deliver the four banked pending todos (11–14)
+- [x] **Phase 07: fidelity-residuals** — deliver the four banked pending todos (11–14)
 
 ## Phase details
 
@@ -70,6 +70,7 @@ Plans:
 | Phase | Plans complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 06 render-residuals | 6/6 | Shipped | 2026-12-08 |
+| 07 fidelity-residuals | 11/11 | Shipped | 2026-12-20 |
 
 <!-- Shipped: 01 pptx-to-html (2026-11-20) · 02 roundtrip-fidelity (2026-11-24) · 03 master-capabilities (2026-11-25) · 04 conversion-fidelity (2026-12-02) · 05 layout-fidelity (2026-12-03) — archived in RELEASES.md R1 -->
 

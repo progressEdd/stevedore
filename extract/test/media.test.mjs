@@ -1,5 +1,5 @@
 // Media fidelity tests (adapted from PPTX2HTML, MIT) — picture crop via the
-// object-position trick (exact math), nested group child-coordinate
+// window-mapped img (exact PPTX stretch semantics, 07-FX4), nested group child-coordinate
 // transforms through concatenated kx/ky, deferred EMF/WMF/TIFF media
 // (diagnostic + truthful placeholder), SVG blips preferred over raster
 // fallbacks, connectors as line geometry, OLE objects unsupported.
@@ -33,7 +33,7 @@ const grp = (id, off, ext, chOff, chExt, rot, inner) =>
   `<p:grpSpPr><a:xfrm${rot ? ` rot="${rot}"` : ''}><a:off x="${off[0]}" y="${off[1]}"/><a:ext cx="${ext[0]}" cy="${ext[1]}"/>` +
   `<a:chOff x="${chOff[0]}" y="${chOff[1]}"/><a:chExt cx="${chExt[0]}" cy="${chExt[1]}"/></a:xfrm></p:grpSpPr>${inner}</p:grpSp>`;
 
-test('crop: srcRect l=10000 t=0 r=10000 b=25000 -> object-position:12.5% 0%', () => {
+test('crop: srcRect l=10000 t=0 r=10000 b=25000 -> window-mapped img 250x200 at left:-25 top:0, clipped frame', () => {
   const { html, diagnostics } = render({
     masters: [{}],
     ctDefaults: [{ ext: 'png', mime: 'image/png' }],
@@ -43,9 +43,42 @@ test('crop: srcRect l=10000 t=0 r=10000 b=25000 -> object-position:12.5% 0%', ()
       pictures: [{ rel: 'rIdP1', srcRect: { l: 10000, t: 0, r: 10000, b: 25000 } }],
     }],
   });
-  assert.ok(html.includes('object-position:12.5% 0%'), 'exact crop math (100/800 = 12.5%)');
-  assert.ok(html.includes('object-fit:cover'), 'cover scales the crop window to the box');
+  // frame 200x150 px; per-mille l=100 r=100 t=0 b=250 -> wl=800, ht=750
+  // -> img 200*1000/800=250 x 150*1000/750=200, left -(100/800)*200=-25, top 0
+  assert.ok(html.includes('left:-25px;top:0px;width:250px;height:200px'),
+    'img sized w*1000/wl x h*1000/ht, window top-left at the frame origin');
+  assert.ok(html.includes('height:150px;overflow:hidden'), 'the frame box clips the oversized img');
+  assert.ok(!html.includes('object-position'), 'the percentage-positioning trick is gone (07-FX4: it was mathematically wrong)');
   assert.equal(diagnostics.hasErrors, false);
+});
+
+test('crop: symmetric srcRect maps to the CENTERED window (the class the old formula broke)', () => {
+  const { html } = render({
+    masters: [{}],
+    ctDefaults: [{ ext: 'png', mime: 'image/png' }],
+    extraParts: [{ name: 'ppt/media/pic1.png', data: PNG_1PX }],
+    slides: [{
+      rels: [{ id: 'rIdP1', target: '../media/pic1.png' }],
+      pictures: [{ rel: 'rIdP1', srcRect: { l: 10000, t: 10000, r: 10000, b: 10000 } }],
+    }],
+  });
+  // wl=ht=800 -> img 250x187.5, left -25, top -18.75
+  assert.ok(html.includes('left:-25px;top:-18.75px;width:250px;height:187.5px'),
+    'symmetric crop -> symmetric offsets (the old formula emitted 12.5% — provably not 50%)');
+});
+
+test('uncropped picture passes through unchanged', () => {
+  const { html } = render({
+    masters: [{}],
+    ctDefaults: [{ ext: 'png', mime: 'image/png' }],
+    extraParts: [{ name: 'ppt/media/pic1.png', data: PNG_1PX }],
+    slides: [{
+      rels: [{ id: 'rIdP1', target: '../media/pic1.png' }],
+      pictures: [{ rel: 'rIdP1' }],
+    }],
+  });
+  assert.ok(html.includes('width:100%;height:100%;object-fit:fill'), 'uncropped emission unchanged');
+  assert.ok(!html.includes('height:150px;overflow:hidden'), 'no crop -> no clip on the frame');
 });
 
 test('nested groups: grandchild remapped through both levels, exact per the formula', () => {

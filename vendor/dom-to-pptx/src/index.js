@@ -158,6 +158,13 @@ export async function exportToPptx(target, options = {}) {
     }
 
     await processSlide(root, slide, pptx, slideOptions);
+    // (07-03, todo 14) one warning per slide naming the clip counts — the
+    // off-slide class used to be silent (land-e slide 9: TextBoxes y134-935
+    // on a 720px slide, 12.41% flagged ink).
+    const clipStats = slideOptions._clipStats && slideOptions._clipStats[slideIndex];
+    if (clipStats && (clipStats.dropped > 0 || clipStats.clamped > 0)) {
+      console.warn(`dom-to-pptx: slide ${slideIndex + 1}: dropped ${clipStats.dropped} fully off-slide shape(s), clamped ${clipStats.clamped} partially off-slide shape(s) to the slide bounds`);
+    }
     slideAnimations[slideIndex] = slideOptions._animations;
     slideIndex++;
   }
@@ -402,6 +409,72 @@ function getCustomShapeType(customShapeName, pptx) {
   return pptx.ShapeType.rect;
 }
 
+// (07-03, todo 14) Off-slide clipping: the export leg must not write shapes
+// outside the slide. Fully-outside items are dropped; partially-outside items
+// are clamped to the bounds. Items without numeric geometry pass through
+// untouched (tables/text nodes carry their own layout).
+// (07-FX1, VERIFICATION gap 1) the clip target is now the EFFECTIVE rect:
+// slide bounds ∩ the accumulated ancestor overflow-clip rect. The slide-
+// bounds-only clip could not retire land-e slide 9's y691–719 band — the
+// reference clips code lines at the .diff-panel/pre bottom, 29 px above the
+// slide bottom. ancestorClip null/absent = slide bounds only (07-03 behavior).
+function clipItemsToSlide(items, widthIn, heightIn, ancestorClip) {
+  const stats = { dropped: 0, clamped: 0 };
+  const out = [];
+  let bounds = { x: 0, y: 0, w: widthIn, h: heightIn };
+  if (ancestorClip) {
+    bounds = intersectRects(bounds, ancestorClip) || { x: 0, y: 0, w: 0, h: 0 };
+  }
+  for (const item of items) {
+    const g = item.options;
+    if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y) ||
+        !Number.isFinite(g.w) || !Number.isFinite(g.h)) { out.push(item); continue; }
+    if (g.x >= bounds.x + bounds.w || g.y >= bounds.y + bounds.h ||
+        g.x + g.w <= bounds.x || g.y + g.h <= bounds.y) {
+      stats.dropped++;
+      continue;
+    }
+    const cx = Math.max(bounds.x, Math.min(g.x, bounds.x + bounds.w));
+    const cy = Math.max(bounds.y, Math.min(g.y, bounds.y + bounds.h));
+    const cw = Math.min(g.w, bounds.x + bounds.w - cx);
+    const ch = Math.min(g.h, bounds.y + bounds.h - cy);
+    if (cw <= 0 || ch <= 0) { stats.dropped++; continue; }
+    if (cx !== g.x || cy !== g.y || cw !== g.w || ch !== g.h) {
+      stats.clamped++;
+      if (item.type === 'image' && !g.rotate) {
+        // (07-FX2, VERIFICATION gap 2) clamp by cropping, not resizing.
+        // Image items carry content in their own coordinate space (gradient
+        // SVGs, photos) — resizing distorts it: land-e slide 17's two
+        // .vs-side::after gradient overlays went 20.83% -> 37.80% when the
+        // 07-03 clamp resized them. pptxgenjs sizing crop emits <a:srcRect>
+        // percentages relative to the item's FULL w/h and sets a:ext to the
+        // crop box — so keep g.w/g.h AUTHORED (they feed the percentages),
+        // move x/y to the clamped corner, and the crop selects the visible
+        // sub-rect at 1:1: a:off=(cx,cy), a:ext=(cw,ch) — in bounds (FR-04),
+        // content undistorted (PowerPoint's native slide-edge crop, in-file).
+        // Rotated images keep the resize clamp (crop math is axis-aligned).
+        g.sizing = { type: 'crop', x: cx - g.x, y: cy - g.y, w: cw, h: ch };
+        g.x = cx; g.y = cy;
+      } else {
+        g.x = cx; g.y = cy; g.w = cw; g.h = ch;
+      }
+    }
+    out.push(item);
+  }
+  return { items: out, stats };
+}
+
+// (07-FX1, VERIFICATION gap 1) intersection of two rects in slide-inch
+// space; null when disjoint (a fully-clipped subtree — its items then all
+// drop at the chokepoint's bounds check).
+function intersectRects(a, b) {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
 async function processSlide(root, slide, pptx, globalOptions = {}) {
   const rootRect = root.getBoundingClientRect();
   const PPTX_WIDTH_IN = globalOptions._slideWidth || 10;
@@ -424,7 +497,7 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
   let domOrderCounter = 0;
 
   // Sync Traversal Function
-  function collect(node, parentSortKey, parentOpacity = 1, inheritedAnimation = null) {
+  function collect(node, parentSortKey, parentOpacity = 1, inheritedAnimation = null, parentClip = null) {
     const order = domOrderCounter++;
 
     let currentSortKey = parentSortKey;
@@ -453,6 +526,31 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
       currentSortKey = parentSortKey.concat([zVal, order]);
     }
 
+    // (07-FX1, VERIFICATION gap 1) ancestor clipping: an element whose
+    // computed overflow is non-visible on either axis clips its descendants
+    // (and its own text-container/pseudo items) at its border-box rect —
+    // browser semantics. The node's OWN items clip at nodeClip too: its
+    // background/border items coincide with its rect (no-op), while its
+    // overflowing text-container runs and ::before/::after boxes are exactly
+    // what the node's own overflow must clip (the land-e pre class).
+    let nodeClip = parentClip;
+    if (nodeType === 1 && nodeStyle) {
+      const clipsDescendants =
+        nodeStyle.overflowX !== 'visible' || nodeStyle.overflowY !== 'visible';
+      if (clipsDescendants) {
+        const r = node.getBoundingClientRect();
+        if (r.width >= 0.5 && r.height >= 0.5) {
+          const own = {
+            x: layoutConfig.offX + (r.left - layoutConfig.rootX) * PX_TO_INCH * layoutConfig.scale,
+            y: layoutConfig.offY + (r.top - layoutConfig.rootY) * PX_TO_INCH * layoutConfig.scale,
+            w: r.width * PX_TO_INCH * layoutConfig.scale,
+            h: r.height * PX_TO_INCH * layoutConfig.scale,
+          };
+          nodeClip = parentClip ? intersectRects(parentClip, own) : own;
+        }
+      }
+    }
+
     // Prepare the item. If it needs async work, it returns a 'job'
     const result = prepareRenderItem(node, { ...layoutConfig, root }, order, pptx, currentSortKey, nodeStyle, {
       ...globalOptions,
@@ -462,8 +560,14 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
 
     if (result) {
       if (result.items) {
-        // Push items immediately to queue (data might be missing but filled later)
-        renderQueue.push(...result.items);
+        // (07-03, todo 14) clip at the single chokepoint every shape item
+        // passes through; stats accumulate per slide for the warning below.
+        const clipped = clipItemsToSlide(result.items, PPTX_WIDTH_IN, PPTX_HEIGHT_IN, nodeClip);
+        renderQueue.push(...clipped.items);
+        const slideStats = globalOptions._clipStats || (globalOptions._clipStats = {});
+        const s = slideStats[globalOptions._slideIndex] || (slideStats[globalOptions._slideIndex] = { dropped: 0, clamped: 0 });
+        s.dropped += clipped.stats.dropped;
+        s.clamped += clipped.stats.clamped;
       }
       if (result.job) {
         // Push the promise-returning function to the task list
@@ -485,7 +589,7 @@ async function processSlide(root, slide, pptx, globalOptions = {}) {
       }
     }
     for (let i = 0; i < childNodes.length; i++) {
-      collect(childNodes[i], currentSortKey, currentOpacity, nextInheritedAnimation);
+      collect(childNodes[i], currentSortKey, currentOpacity, nextInheritedAnimation, nodeClip);
     }
   }
 
@@ -1998,11 +2102,33 @@ function prepareRenderItem(node, config, domOrder, pptx, effectiveZIndex, comput
         options: { data: shapeSvg, x, y, w, h, rotate: rotation },
       });
     } else {
+      // (07-FX3, VERIFICATION gap 1) CSS border semantics for uniform
+      // borders: the border occupies the OUTER w of the border-box, while a
+      // PPTX/SVG stroke renders centered on the shape outline — so the shape
+      // rect insets by half the stroke width: the stroke then covers exactly
+      // the border area, and fill+stroke still cover the full border-box
+      // (stroke [edge-w, edge], fill from edge-w/2 inward — overlapping, no
+      // gap). Without the inset the stroke straddles the border-box edge:
+      // land-e slide 9's 1px #999 panel border renders 2px antialiased at
+      // y691-692 (583/585 red px) where chromium draws one crisp row at
+      // y691 — the panel-border strip class VERIFICATION gap 1 names.
+      // Text/bg items keep the un-inset element rect (the w/2 difference is
+      // sub-tolerance; text sits inside padding anyway). The pseudo-element
+      // and list-shape border paths are follow-ups (no land-e slide-9 item
+      // uses them).
+      let shapeX = x, shapeY = y, shapeW = w, shapeH = h;
+      if (hasUniformBorder) {
+        const halfBorderIn = (borderWidth / 2) * PX_TO_INCH * config.scale;
+        shapeX += halfBorderIn;
+        shapeY += halfBorderIn;
+        shapeW = Math.max(0, shapeW - 2 * halfBorderIn);
+        shapeH = Math.max(0, shapeH - 2 * halfBorderIn);
+      }
       const shapeOpts = {
-        x,
-        y,
-        w,
-        h,
+        x: shapeX,
+        y: shapeY,
+        w: shapeW,
+        h: shapeH,
         rotate: rotation,
         ...(useSolidFill && {
           fill: { color: bgColorObj.hex || 'FFFFFF', transparency: transparency },

@@ -30,8 +30,13 @@ its output line; you never screenshot by hand.
    ```
 
 3. The tool auto-detects the slide shape (`.pp-slide` or `section`) and
-   writes `01.png` … `NN.png` into the output directory. Non-zero exit with
-   an `export-slides:` message means a usage or environment problem — read it.
+   writes `01.png` … `NN.png` into the output directory. Hidden slides are
+   excluded by default (`.pp-slide:not([hidden])` — playwright waits for
+   visibility, so a `display:none` slide would time out the run); NN.png
+   numbering pairs with the PDF witness, and one stderr line names the
+   skipped slide numbers. `--selector` overrides detection (no filtering,
+   no notice). Non-zero exit with an `export-slides:` message means a usage
+   or environment problem — read it.
 4. Optional formats: `--scale 2` doubles output pixel dimensions (any
    positive n works); `--pdf` additionally writes `<outdir>/deck.pdf` (7.5in
    pages, PowerPoint aspect sizes). Both are opt-in — defaults are the
@@ -45,6 +50,9 @@ its output line; you never screenshot by hand.
 - Slides render as plain viewport-sized boxes (capture-mode flatten CSS
   neutralizes presentation chrome; shape-scoped, no-op on the other shape).
 - Optional `--selector`, `--width`, `--height` flags control capture.
+  Default capture excludes hidden `.pp-slide` slides (07-01, todo 12): exit
+  0 on hidden-slide decks, stderr names the skipped slide numbers, NN.png
+  pairs with the PDF witness / PowerPoint export convention.
 - Optional --scale/--pdf: see render/README.md — defaults never change.
 </DESIGN_NOTES>
 

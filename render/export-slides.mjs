@@ -25,7 +25,13 @@
 // --pdf: also write <outdir>/deck.pdf — whole-deck, one page per slide,
 //   7.5in-height pages (width = 540pt × slide aspect), the PNGs embedded
 //   verbatim (render/pdf-bundler.mjs). Sharpness follows the PNG resolution.
-// Selector auto-detect: `.pp-slide` if the deck has one, else `section`.
+// Selector auto-detect: `.pp-slide:not([hidden])` if the deck has .pp-slide
+// slides, else `section`. Hidden slides are excluded by default (07-01, todo
+// 12): playwright's element screenshot waits for visibility, so a
+// display:none slide timed out the run (30 s, exit 1, partial output).
+// NN.png numbering pairs with the PDF witness / PowerPoint export convention,
+// both of which skip hidden slides; one stderr line names the skipped slide
+// numbers. --selector overrides detection entirely (no filtering, no notice).
 //
 // Determinism = fixed tool + fixed viewport + fixed flags; it does NOT
 // promise byte-identical PNGs across runs (chromium antialiasing may vary) —
@@ -120,8 +126,20 @@ async function main() {
          preserved). Marp decks have no .pp-text — no-op on the reference side. */
       .pp-text{position:relative}
     ` });
-    const selector = args.selector ?? await page.evaluate(() =>
-      document.querySelector('.pp-slide') ? '.pp-slide' : 'section');
+    // (07-01, todo 12) default capture excludes hidden .pp-slide slides —
+    // see the header note. --selector stays the escape hatch: an explicit
+    // selector does no filtering and prints no notice.
+    const isPptxDeck = await page.evaluate(() => !!document.querySelector('.pp-slide'));
+    const selector = args.selector ?? (isPptxDeck ? '.pp-slide:not([hidden])' : 'section');
+    if (isPptxDeck && !args.selector) {
+      const skipped = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('.pp-slide')).reduce((acc, el, i) => {
+          if (el.hasAttribute('hidden')) acc.push(el.getAttribute('data-slide-index') || String(i + 1));
+          return acc;
+        }, []));
+      if (skipped.length)
+        process.stderr.write(`export-slides: skipping ${skipped.length} hidden slide(s): ${skipped.join(', ')}\n`);
+    }
     const els = await page.locator(selector).all();
     if (els.length === 0) {
       process.stderr.write(`export-slides: no elements match ${selector} in ${args.html}\n`);

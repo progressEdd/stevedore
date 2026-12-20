@@ -44,3 +44,61 @@
 - Local deltas vs upstream v2.1.2: the union of the branches above
 - Excluded from this copy: node_modules/, dist/ (built by scripts/setup-roundtrip.sh), lockfiles
 - Synced: 2026-11-24 via scripts/vendor-sync.sh (02-FX9: fix/real-mono-typeface)
+
+### 07-03 (phase 07-fidelity-residuals): off-slide clipping — vendor-direct
+
+`clipItemsToSlide` chokepoint in `src/index.js` + per-slide warning +
+`node-exporter.js` console forwarding (todo 14, FR-04). Landed directly on
+this repo's phase branch; upstream fork sync (progressEdd/dom-to-pptx,
+`stevedore-combined`) DEFERRED — record here until synced. Fixture:
+`render/test/offslide-export.test.mjs`; canonical evidence: land-e slide 9.
+
+### 07-FX1 (phase 07-fidelity-residuals fix loop): ancestor-clip-aware export — vendor-direct
+
+`collect()` tracks the accumulated ancestor overflow-clip rect (computed
+overflow non-visible → border-box rect, slide-inch space) and
+`clipItemsToSlide` clips at the effective rect (slide ∩ ancestor) —
+VERIFICATION gap 1 (FR-04 partial: land-e slide 9's y691–719 stray-ink band
+survived the slide-bounds clip). Landed on this repo's phase branch; fork
+sync DEFERRED as 07-03 records. Fixture: the ancestor-clip test in
+`render/test/offslide-export.test.mjs`; canonical evidence: land-e slide 9.
+
+### 07-FX2 (phase 07-fidelity-residuals fix loop): gradient-preserving clamp — vendor-direct — REVERTED
+
+Attempted clamp-by-crop for image items (pptxgenjs `sizing:{type:'crop'}`,
+`<a:srcRect>` relative to the authored w/h, `a:ext` = the visible box) to
+retire VERIFICATION gap 2 (FR-04 partial: the 07-03 clamp resized land-e
+slide 17's two .vs-side::after gradient overlays, 20.83% → 37.80%). The
+crop landed and fired correctly (a:srcRect in slide17.xml; FR-04 held, 327
+pairs / 0 off-slide) and improved slide 17 38.27% → 26.54%, but NOT the
+≤ 21.0 restoration bar (baseline 20.83 / no-clip 20.81): the crop faithfully
+expresses the post-07-FX1 EFFECTIVE clip (slide ∩ .vs-side ancestor rect,
+authored 60 px above the visible box), which the no-clip control's native
+slide-edge crop does not. REVERTED per the regression law (07-04 precedent);
+the gap's alternative (drop-vs-clamp for fully-bleed decorations) is the
+recorded follow-up. Fork sync remains DEFERRED as 07-03 records.
+
+### 07-FX3 (phase 07-fidelity-residuals fix loop): border-area stroke alignment — vendor-direct
+
+Uniform CSS borders render as the border AREA, not a stroke centered on the
+border-box edge: the uniform-border shape rect insets by half the stroke
+width, so the PPTX stroke covers exactly the CSS border's box — VERIFICATION
+gap 1 (FR-04 partial: land-e slide 9's y691–692 panel-border strip, 1,168
+red px at 1px stroke-render offset). Text/bg items keep the un-inset rect;
+the pseudo-element and list-shape border paths are recorded follow-ups.
+Landed on this repo's phase branch; fork sync DEFERRED as 07-03 records.
+Fixture: the border-alignment test in render/test/offslide-export.test.mjs;
+canonical evidence: land-e slide 9.
+
+### 07-FX4 (phase 07-fidelity-residuals fix loop): a:srcRect crop RE-LANDED — vendor-direct
+
+07-FX2's crop policy (clamped image items crop via pptxgenjs
+sizing:{type:'crop'} / <a:srcRect>, authored w/h preserved) is re-landed by
+reverting 07-FX2's revert (4c2fc8d): the revert's trigger — land-e slide 17
+stuck at 26.54% vs the 20.81% no-clip control — was NOT the crop; it was the
+roundtrip converter's broken srcRect->object-position math (the window
+rendered shifted), fixed in extract/src/render/slide.js in the same plan
+(07-FX4 Task 1 — this repo's code, not the vendor fork). Rotated images and
+non-image items keep the resize clamp. VERIFICATION gap 2. Fork sync
+DEFERRED as 07-03 records. Fixture: the gradient-bleed crop tests in
+render/test/offslide-export.test.mjs; canonical evidence: land-e slide 17.

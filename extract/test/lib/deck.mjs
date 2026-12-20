@@ -32,6 +32,8 @@ const REL_NOTES = 'http://schemas.openxmlformats.org/officeDocument/2006/relatio
 // entry in slide.texts (cNvPr id increments, optional <p:ph type="title"/>).
 // 01-03 styling knobs per entry: geom (prst), fill (hex), grad, line
 // {w, dash, cap, compound, headEnd, tailEnd}, flipH, effects.
+// (07-02, todo 13) avLst {adj1: 17262, …} — authored prstGeom adjustment
+// values (<a:gd name="…" fmla="val N"/> entries); absent → OOXML defaults.
 // 01-04 text knobs per entry: ph (raw <p:ph …/> override), paragraphs
 // [{ pPr: raw, runs: [{ t, sz, b, i, u, strike, cap, baseline, spc, latin,
 // sym, color, linkId, action, field }] }], bodyPr (raw children of a:bodyPr),
@@ -83,6 +85,14 @@ function lineXml(line) {
   return `<a:ln${attrs}>${fill}${dash}${end('headEnd')}${end('tailEnd')}</a:ln>`;
 }
 
+// (07-02, todo 13) authored adjustment values: <a:gd name="adj1" fmla="val N"/>
+// entries; absent → empty avLst (OOXML defaults — every pre-phase-07 fixture).
+function avLstXml(avLst) {
+  if (!avLst) return '<a:avLst/>';
+  return `<a:avLst>${Object.entries(avLst)
+    .map(([name, v]) => `<a:gd name="${name}" fmla="val ${v}"/>`).join('')}</a:avLst>`;
+}
+
 function spPrXml(entry, i) {
   const geom = entry.geom ?? 'rect';
   const flip = entry.flipH ? ' flipH="1"' : '';
@@ -99,7 +109,7 @@ function spPrXml(entry, i) {
       '<a:srgbClr val="000000"><a:alpha val="40000"/></a:srgbClr></a:outerShdw></a:effectLst>' : '';
   return `<p:spPr><a:xfrm${flip}${rot}><a:off x="${entry.x ?? 838200}" y="${entry.y ?? 365125 + i * 1500000}"/>` +
     `<a:ext cx="${entry.cx ?? 9144000}" cy="${entry.cy ?? 1325563}"/></a:xfrm>` +
-    `<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${fill}${grad}` +
+    `<a:prstGeom prst="${geom}">${avLstXml(entry.avLst)}</a:prstGeom>${fill}${grad}` +
     `${lineXml(entry.line)}${effects}</p:spPr>`;
 }
 

@@ -47,8 +47,16 @@ function star(npts, adjDefault) {
 }
 
 function arrow({ w, h, adj1 = 50000, adj2 = 50000 }) { // rightArrow base geometry
-  const L = Math.min(ss(w, h) * (adj1 / 100000), w / 2); // head length
-  const hh = (h * adj2) / 200000;                        // head half-height
+  // OOXML semantics (vendored PPTX2HTML preset table = the ECMA-376 guides):
+  // adj1 = STEM THICKNESS (rightArrow dy1 = h×adj1/200000; upArrow dx1 =
+  // w×adj1/200000), adj2 = HEAD LENGTH (ss×adj2/100000, clamped by the
+  // maxAdj2 guide w − ss×adj1/200000). The pre-07-02 builder read the two
+  // swapped — identical at the OOXML default 50000/50000 (why default-adj
+  // decks never exposed it) and fatal at authored values: day4 p5's
+  // upArrow (adj1=17262) rendered a 6.7px stem + stubby head instead of the
+  // authored 1.2px stem + triangular head (todo 13).
+  const hh = (h * adj1) / 200000;                        // stem half-height
+  const L = Math.min(ss(w, h) * (adj2 / 100000), w - (ss(w, h) * adj1) / 200000); // head length
   const y1 = h / 2 - hh, y2 = h / 2 + hh, x2 = w - L;
   return [[0, y1], [x2, y1], [x2, 0], [w, h / 2], [x2, h], [x2, y2], [0, y2]];
 }
@@ -302,11 +310,17 @@ export const PRESETS = {
       ` L${n(o350[0])},${n(o350[1])} A${n(rx)},${n(ry)} 0 0 0 ${n(pi[0])},${n(pi[1])} Z`;
   },
   notchedRightArrow: ({ w, h, adj1 = 50000, adj2 = 50000, adj3 = 25000 }) => {
-    const L = Math.min(ss(w, h) * (adj1 / 100000), w / 2);
-    const hh = (h * adj2) / 200000;
-    const notch = ss(w, h) * (adj3 / 100000);
-    const y1 = h / 2 - hh, y2 = h / 2 + hh, x2 = w - L;
-    return poly([[0, y1], [x2, y1], [x2, 0], [w, h / 2], [x2, h], [x2, y2], [0, y2], [notch, h / 2]]);
+    // (07-02, todo 13) shares arrow()'s OOXML adj mapping (adj1 stem,
+    // adj2 head). The 07-02 oracle matrix (vendored PPTX2HTML table = the
+    // ECMA-376 guides — the spec) shows the vendored notch point is
+    // x1 = dy1×dx2/hd2: derived from stem half-height × head length, NOT an
+    // independent adj3 (the vendored av carries only adj1/adj2). Identical
+    // to ss×adj3/100000 at the OOXML defaults (both = ss/4); adj3 is
+    // accepted but unused — recorded in 07-02-SUMMARY.
+    const dy1 = (h * adj1) / 200000;                   // stem half-height
+    const dx2 = ss(w, h) * (adj2 / 100000);           // head length
+    const notch = (dy1 * dx2) / (h / 2);              // vendored x1 guide
+    return poly([...arrow({ w, h, adj1, adj2 }), [notch, h / 2]]);
   },
 
   smileyFace: ({ w, h }) => { // face ring; eyes/mouth XOR to holes and strokes

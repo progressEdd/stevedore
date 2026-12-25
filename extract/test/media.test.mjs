@@ -212,10 +212,32 @@ test('connectors reach the shape path: line geometry, arrowheads included', () =
         `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:cxnSp>`,
     }],
   });
-  assert.ok(html.includes('M0,40 L100,0'), 'line preset path 952500x381000 EMU -> 100x40 px');
-  assert.equal((html.match(/M0,40 L100,0/g) ?? []).length, 2, 'both connectors render the line path');
+  assert.ok(html.includes('M0,0 L100,40'), 'line preset path 952500x381000 EMU -> 100x40 px, OOXML main diagonal (08-02)');
+  assert.equal((html.match(/M0,0 L100,40/g) ?? []).length, 2, 'both connectors render the line path');
   assert.ok(/marker-end="url\(#/.test(html), 'arrowheads via 01-03 svgMarkers');
   assert.ok(!diagnostics.items.some(d => /connector/i.test(d.msg)), 'no placeholder diagnostic for connectors');
+});
+
+test('diagonal line: main diagonal + flipH/flipV transforms yield the authored end orientation (RC-01, 08-02)', () => {
+  const cxn = (id, name, flip) =>
+    `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>` +
+    `<p:spPr><a:xfrm${flip}><a:off x="952500" y="952500"/><a:ext cx="952500" cy="381000"/></a:xfrm>` +
+    `<a:prstGeom prst="line"><a:avLst/></a:prstGeom>` +
+    `<a:ln w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></p:spPr>` +
+    `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:cxnSp>`;
+  const { html } = render({
+    masters: [{}],
+    slides: [{ rels: [], shapes:
+      cxn(50, 'Plain Diagonal', '') + cxn(51, 'FlipH Diagonal', ' flipH="1"') + cxn(52, 'FlipV Diagonal', ' flipV="1"') }],
+  });
+  // the PATH is always the OOXML main diagonal ...
+  assert.equal((html.match(/d="M0,0 L100,40"/g) ?? []).length, 3, 'main diagonal on all three connectors');
+  // ... and the render layer's transform yields the authored end orientation:
+  assert.ok(/d="M0,0 L100,40"[^>]*transform="translate\(100,0\) scale\(-1,1\)"/.test(html),
+    'flipH: transform mirrors the main diagonal to the authored orientation');
+  assert.ok(/d="M0,0 L100,40"[^>]*transform="translate\(0,40\) scale\(1,-1\)"/.test(html),
+    'flipV: transform mirrors the main diagonal to the authored orientation');
+  assert.ok(!html.includes('M0,40 L100,0'), 'the anti-diagonal is gone');
 });
 
 test('OLE object graphicFrame: unsupported diagnostic, no render', () => {

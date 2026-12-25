@@ -89,7 +89,9 @@ export const PRESETS = {
   rect: ({ w, h }) => `M0,0 H${w} V${h} H0 Z`,
   roundRect: ({ w, h, adj = 16667 }) => roundRectPath(w, h, ss(w, h) * (adj / 100000)),
   ellipse: ({ w, h }) => ellipseSub(w / 2, h / 2, w / 2, h / 2),
-  line: ({ w, h }) => `M0,${h} L${w},0`,
+  // OOXML presetShapeDefinitions <line>: moveTo (0,0) → lnTo (w,h);
+  // the render layer's flipH/flipV transforms (shape.js) mirror THAT geometry
+  line: ({ w, h }) => `M0,0 L${w},${h}`,
 
   // (05-03, decision 10) bentConnector3 — the elbow route (H → V → H, adj1
   // splits the horizontal runs) per the OOXML preset definition; the

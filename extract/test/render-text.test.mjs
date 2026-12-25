@@ -1,5 +1,5 @@
 // Semantic text render tests (adapted from PPTX2HTML, MIT) — bulleted char
-// lists as real <ul> with the char in an aria-hidden span, auto numbers as
+// lists as real <ul> with the char in an aria-hidden marL hanging-zone box, auto numbers as
 // <ol>, fields resolve to the live slide index, the 18-variant underline map,
 // autofit fontScale at emit time, javascript: links never reach href, and
 // vertical text maps to writing-mode.
@@ -26,11 +26,50 @@ test('char bullets: <ul> + list-style-type:none + the bullet char, hanging inden
   });
   assert.ok(html.includes('<ul>'), 'real <ul> container');
   assert.ok(html.includes('list-style-type:none'), 'native markers off for char bullets');
-  assert.ok(html.includes('<span aria-hidden="true">• </span>'), 'the bullet char itself, aria-hidden');
+  // the BU fixture sets no buFont/buSz/buClr, so the box is the span's
+  // only style; a styled marker (05-04) carries its styles after the box on the
+  // same span (pinned by the line-313 test, which stays green)
+  assert.ok(html.includes('<span aria-hidden="true" style="display:inline-block;width:24px;margin-left:-24px">•</span>'),
+    'the bullet char in the marL hanging-zone box, aria-hidden, no trailing space (08-03)');
   assert.ok(/padding-left:24px/.test(html), 'marL -> 24px block indent');
-  assert.ok(/text-indent:-24px/.test(html), 'signed hanging indent -24px');
+  assert.ok(/text-indent:0/.test(html) && !/text-indent:\s*-\d/.test(html), 'no negative first-line indent — text starts at marL (08-03)');
   assert.ok(/<li[^>]*>.*first/.test(html.replace(/\n/g, '')), 'items are semantic <li>');
   assert.ok(html.includes('</ul>'), 'list closes');
+});
+
+test('pic bullet: the marker img sits in the same marL hanging-zone box as char bullets (RC-02, 08-03)', () => {
+  // 1x1 transparent PNG (same bytes as media.test.mjs's PNG_1PX)
+  const PNG_1PX = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489' +
+    '0000000d49444154789c62000100000500010d0a2db40000000049454e44ae426082', 'hex');
+  const { html, diagnostics } = render({
+    masters: [{}],
+    layouts: [{}],   // slideLayout1.xml exists — the refusal rel below points at it
+    extraParts: [{ name: 'ppt/media/bu1.png', data: PNG_1PX }],
+    slides: [{
+      rels: [
+        { id: 'rIdBu', target: '../media/bu1.png',
+          type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' },
+        // (04-01) a buBlip rel at a NON-media part: rctx.url() refuses it and
+        // the marker falls back to the char bullet — same box, no img
+        { id: 'rIdBuBad', target: '../slideLayouts/slideLayout1.xml' },
+      ],
+      texts: [{ paragraphs: [
+        { pPr: '<a:pPr marL="228600" indent="-228600"><a:buSzPts val="1200"/><a:buBlip><a:blip r:embed="rIdBu"/></a:buBlip></a:pPr>',
+          runs: [{ t: 'img bullet' }] },
+        { pPr: '<a:pPr marL="228600" indent="-228600"><a:buBlip><a:blip r:embed="rIdBuBad"/></a:buBlip></a:pPr>',
+          runs: [{ t: 'refused bullet' }] },
+      ] }],
+    }],
+  });
+  assert.ok(html.includes('<span aria-hidden="true" style="display:inline-block;width:24px;margin-left:-24px"><img class="pp-bu-img"'),
+    'the pic marker is wrapped in the same hanging-zone box');
+  assert.ok(html.includes('style="width:16px"'), 'buSzPts 1200 (12pt) -> 16px image width preserved inside the box (96/72 pt->px; the plan\'s 9px figure used 0.75 px/pt)');
+  assert.ok(html.includes('<span aria-hidden="true" style="display:inline-block;width:24px;margin-left:-24px">•</span>'),
+    '(04-01) the refused part falls back to the char bullet in the same box');
+  assert.ok(diagnostics.items.some(d => /refusing to embed non-media part/.test(d.msg)),
+    'the refusal fires its loud error diagnostic (04-01, decision 10)');
+  assert.ok(/padding-left:24px/.test(html) && /text-indent:0/.test(html), 'li carries marL padding + zero indent');
 });
 
 test('auto bullets: <ol> with decimal type attr and native numbering', () => {
@@ -176,7 +215,8 @@ test('run properties merge through the chain into render: layout bullet, slide r
     }],
   });
   assert.ok(html.includes('<ul>'), 'layout-level bullet produced a real list');
-  assert.ok(html.includes('<span aria-hidden="true">• </span>'), 'layout-level bullet char');
+  assert.ok(html.includes('<span aria-hidden="true" style="display:inline-block;width:24px;margin-left:-24px">•</span>'),
+    'layout-level bullet char in the hanging-zone box');
   assert.ok(html.includes('font-size:32px'), 'slide-level run size on the same paragraph');
 });
 
@@ -391,9 +431,9 @@ test('run-less paragraphs keep the bare margin style (blank lines byte-stable)',
   assert.ok(html.includes('<p style="margin:0"><br></p>'), 'no font-size on run-less paragraphs');
 });
 
-// (06-03) the ul reset: the li's own hanging-indent mechanics (marL /
-// indent → padding-left + text-indent) place the marker at the box edge;
-// the browser's default ul padding must never shift it.
+// (06-03) the ul reset: the li's own hanging-indent mechanics (marL block
+// indent + the marL-wide hanging-zone box on the marker) place the marker at
+// the box edge; the browser's default ul padding must never shift it.
 test('deck stylesheet resets ul/ol margins and padding', () => {
   const { html } = render({
     masters: [{}],
@@ -409,6 +449,8 @@ test('deck stylesheet resets ul/ol margins and padding', () => {
   });
   assert.ok(html.includes('.pp-text ul, .pp-text ol { margin: 0; padding: 0; }'), 'the reset rule in BASE_CSS');
   assert.ok(html.includes('<ul>'), 'the list still renders semantically');
-  assert.ok(/<li style="list-style-type:none;padding-left:26px;text-indent:-26px/.test(html),
-    'the li keeps its authored hanging indent');
+  // the li keeps marL as the block indent; the hang box (not a negative
+  // first-line indent) places the marker (08-03)
+  assert.ok(/<li style="list-style-type:none;padding-left:26px;text-indent:0/.test(html),
+    'the li keeps its authored marL indent — text starts at marL (08-03)');
 });

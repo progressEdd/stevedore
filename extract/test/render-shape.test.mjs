@@ -171,7 +171,7 @@ test('vertical zero-extent connector (cx=0) paints with a clamped viewBox', () =
     }],
   });
   assert.ok(html.includes('viewBox="0 0 1 302"'), 'width clamped to 1');
-  assert.ok(html.includes('M0,302 L0,0'), 'vertical line path');
+  assert.ok(html.includes('M0,0 L0,302'), 'vertical line path (main diagonal, 08-02)');
 });
 
 // (06-02) gradient-stroked zero-extent connectors paint: the
@@ -200,7 +200,7 @@ test('horizontal zero-extent rule: gradient converts to userSpaceOnUse across th
 
 test('vertical zero-extent rule: userSpaceOnUse gradient along the 302px axis', () => {
   const { html } = render({ masters: [{}], slides: [{ rels: [], shapes: GRAD_VRULE }] });
-  assert.ok(html.includes('M0,302 L0,0'), 'vertical line path');
+  assert.ok(html.includes('M0,0 L0,302'), 'vertical line path (main diagonal, 08-02)');
   assert.ok(/gradientUnits="userSpaceOnUse"[^>]*y2="302"/.test(html), 'vertical gradient mapped onto the extent');
 });
 

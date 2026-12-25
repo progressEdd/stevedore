@@ -246,28 +246,40 @@ function openListAttrs(bullet, rctx) {
   return attrs.join('');
 }
 
-// char/pic bullets: native markers off, the char (or bullet image) in an
-// aria-hidden span, hanging indent per OOXML semantics — marL is the block
-// indent, indent the SIGNED first-line offset (negative = bullet hangs left)
+// char/pic bullets: native markers off, the char (or bullet image) inside an
+// aria-hidden hanging-zone box — the box is marL wide and pulled left by
+// margin-left:-marL, so the marker sits at the block's left edge and BOTH the
+// first line and wrapped lines start at marL (OOXML hanging indent realized
+// in layout, not marker-width-dependent). The box shares ONE span with the
+// marker's own 05-04 styles (buFont/buSz/buClr): they join the box geometry
+// in the same style attribute. marL<=0 keeps the legacy inline markers
+// verbatim (a zero-width box would overlap the glyph onto the text).
 function listItemHtml(p, textBody, element, rctx, opts) {
-  const { bullet, marL, indent } = p.pPr;
-  const s = ['list-style-type:none', `padding-left:${Math.max(marL, 0)}px`, `text-indent:${indent}px`, ...paraStyles(p, textBody, element, rctx)];
+  const { bullet, marL } = p.pPr;
+  const hang = Math.max(marL, 0);
+  const box = hang > 0 ? `display:inline-block;width:${hang}px;margin-left:${-hang}px` : '';
+  const s = ['list-style-type:none', `padding-left:${hang}px`, 'text-indent:0', ...paraStyles(p, textBody, element, rctx)];
   let marker;
   if (bullet.type === 'pic' && bullet.picPart) {
     const buUri = rctx.url(bullet.picPart); // (04-01) refused parts fall back to the char bullet
-    marker = buUri
-      ? `<img class="pp-bu-img" src="${buUri}"${bullet.size ? ` style="width:${bullet.size}px"` : ''} alt="">`
-      : `<span aria-hidden="true">${escapeXml(bullet.char ?? '•')} </span>`;
+    if (buUri) {
+      const img = `<img class="pp-bu-img" src="${buUri}"${bullet.size ? ` style="width:${bullet.size}px"` : ''} alt="">`;
+      marker = box ? `<span aria-hidden="true" style="${box}">${img}</span>` : img;
+    } else // (04-01) refused part — the char fallback marker, same hanging-zone box
+      marker = box
+        ? `<span aria-hidden="true" style="${box}">${escapeXml(bullet.char ?? '•')}</span>`
+        : `<span aria-hidden="true">${escapeXml(bullet.char ?? '•')} </span>`;
   } else {
     // (05-04) the marker carries its own font/size/color — buFont's
     // typeface, buSzPts/buSzPct, and buClr (buSzPct is parent-relative %:
-    // an approximation when runs set their own sizes)
-    const ms = [];
+    // an approximation when runs set their own sizes); with marL>0 the
+    // hang box joins them on the SAME span
+    const ms = box ? [box] : [];
     if (bullet.font) ms.push(`font-family:${fontFamily(bullet.font, rctx)}`);
     if (bullet.size != null) ms.push(`font-size:${num(bullet.size)}px`);
     else if (bullet.sizePct != null && bullet.sizePct !== 1) ms.push(`font-size:${num(bullet.sizePct * 100)}%`);
     if (bullet.color) ms.push(`color:${bullet.color}`);
-    marker = `<span aria-hidden="true"${ms.length ? ` style="${ms.join(';')}"` : ''}>${escapeXml(bullet.char ?? '•')} </span>`;
+    marker = `<span aria-hidden="true"${ms.length ? ` style="${ms.join(';')}"` : ''}>${escapeXml(bullet.char ?? '•')}${box ? '' : ' '}</span>`;
   }
   return `  <li style="${s.join(';')}">${marker}${runsHtml(p, textBody, rctx, opts)}</li>`;
 }
